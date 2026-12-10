@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:nib="urn:nibsvg:brush:1"
+     width="1920" height="1200" viewBox="0 0 1920 1200">
+  <g id="diagram" aria-label="几何图" data-layer-open="true">
+    <g id="plate" data-paint-role="color">
+      <rect id="field" x="100" y="80" width="1720" height="1040" rx="64"
+            fill="#4080c0" nib:brush="sys-fill"/>
+    </g>
+    <g id="lines" data-paint-role="ink" fill="none" stroke="#203040" stroke-width="48">
+      <path id="wave" d="M200 400 Q580 100 960 400 T1720 400" nib:brush="sys-contour"/>
+      <path id="axis" d="M200 600 H1720" nib:brush="sys-contour"/>
+    </g>
+    <g id="markers" data-paint-role="light">
+      <circle id="midpoint" cx="960" cy="600" r="72" fill="#ffc040" nib:brush="sys-fill"/>
+    </g>
+  </g>
+</svg>

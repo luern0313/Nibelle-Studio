@@ -1,0 +1,38 @@
+[package]
+name = "nibsvg-gpu"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+zip = {version="2.4", default-features=false, features=["deflate"]}
+naga = {version="24",features=["wgsl-in"]}
+bytemuck = { version = "1", features = ["derive"] }
+csscolorparser = "0.7"
+futures-channel = "0.3"
+kurbo = "0.11"
+roxmltree = "0.20"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+svgtypes = "0.15"
+wgpu = "24"
+png = "0.17"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+pollster = "0.4"
+tempfile = "3"
+same-file = "1"
+clap = { version = "4", features = ["derive"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = "0.3"
+wasm-bindgen = "=0.2.105"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = ["console", "HtmlCanvasElement", "OffscreenCanvas"] }
+
+[profile.release]
+lto = "thin"
+strip = true

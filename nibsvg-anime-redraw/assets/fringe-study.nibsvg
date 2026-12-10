@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:nib="urn:nibsvg:brush:1"
+     data-nibsvg-version="1" width="128" height="80" viewBox="0 0 128 80">
+  <title>前发遮住眼睑的局部</title>
+  <defs>
+    <nib:preset id="copper-contour" extends="sys-contour" label="铜色发束轮廓"
+                wander=".12" roughness=".06" edgeBlur=".38" end="lift:2.5"/>
+    <linearGradient id="copper" x1="0" y1="0" x2=".8" y2="1">
+      <stop offset="0" stop-color="#edb28c"/>
+      <stop offset="1" stop-color="#c78066"/>
+    </linearGradient>
+  </defs>
+  <g id="face" aria-label="面部">
+    <path id="skin" data-paint-role="color" fill="#f7dbce" nib:brush="sys-fill"
+          d="M5 8 Q46 0 96 13 Q116 24 119 49 Q104 71 58 75 Q20 74 6 53 Z"/>
+    <path id="upper-lid" data-paint-role="ink" fill="none" stroke="#55383a" stroke-width="2"
+          nib:brush="sys-pen" nib:pressure="0:.2 .35:1 .78:.7 1:.12"
+          d="M23 59 Q44 39 77 46 Q87 48 94 54"/>
+  </g>
+  <g id="fringe" aria-label="前发">
+    <g id="fringe-color" aria-label="发色" data-paint-role="color">
+      <path id="lock-base" fill="url(#copper)" nib:brush="sys-fill" nib:edgeBlur=".45"
+            d="M12 8 C30 28 59 50 108 62 Q81 41 62 19 Q42 3 12 8 Z"/>
+    </g>
+    <g id="fringe-light" aria-label="发束反光" data-paint-role="light">
+      <path id="lock-glint" fill="#f9d0a3" nib:brush="sys-fill" nib:edgeBlur=".85"
+            d="M33 16 Q44 19 56 30 Q46 26 36 21 Q32 19 33 16 Z"/>
+    </g>
+    <g id="fringe-ink" aria-label="发束下缘" data-paint-role="ink">
+      <path id="lock-lower-edge" fill="none" stroke="#633b32" stroke-width="1.8"
+            nib:brush="copper-contour" nib:pressure="0:.32 .25:.88 .62:1 .86:.64 1:.16"
+            d="M12 8 C30 28 59 50 108 62"/>
+    </g>
+  </g>
+</svg>

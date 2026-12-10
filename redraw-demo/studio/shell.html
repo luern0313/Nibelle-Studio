@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NibSVG Studio（画布）</title><style>/*__STYLE__*/
+/*__PANEL_STYLE__*/
+/*__BRUSH_STYLE__*/</style></head>
+<body>
+<header class="head"><div class="brand"><svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#242826"/><path d="M6 24Q11 21 15 11Q16 9 17 12L16 23Q17 26 20 21L26 13Q29 10 29 13" stroke="#f3b69e" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg><h1>NibSVG <span>Studio</span></h1></div>
+<div class="actions"><input id="file" type="file" accept=".nibsvg,.svg,image/svg+xml" multiple hidden><button id="open"><i data-icon="folder"></i>打开文件</button><button id="export" class="primary" disabled><i data-icon="download"></i>导出 PNG</button></div></header>
+<main><section class="workspace">
+<div class="tabbar">
+<div id="documents" role="tablist" aria-label="打开的画稿"></div>
+<button id="info" class="icon" title="文档信息" aria-label="图层与文档信息" aria-expanded="false" disabled><i data-icon="sidebar"></i></button>
+</div>
+<div id="stage" tabindex="0" aria-label="作品画布，拖动平移，滚轮缩放"><p id="emptyState">拖入 NibSVG 或 SVG 文件</p><div id="paper" class="checked" hidden></div><div id="referenceView" hidden></div><div id="motion" hidden><div aria-hidden="true"></div><div><canvas id="view" aria-label="NibSVG 人物渲染"></canvas></div></div>
+<div id="toast" role="status" hidden></div><div id="drop" hidden>松开以打开文件</div></div>
+<div class="tools"><div class="status"><b></b><span id="status" role="status">请打开文件</span></div>
+<div class="zoombar"><button class="icon" id="minus" title="缩小" aria-label="缩小"><i data-icon="minus"></i></button><button id="zoom" title="原尺寸显示">100%</button><button class="icon" id="plus" title="放大" aria-label="放大"><i data-icon="plus"></i></button><span class="rule"></span><button id="fit" title="适应画布 (F)"><i data-icon="fit"></i><span>适应</span></button></div>
+<div class="canvas-actions">
+<input id="referenceFile" type="file" accept="image/*" hidden>
+<input id="reloadFile" type="file" accept=".nibsvg,.svg,image/svg+xml" hidden>
+<button id="openReference" type="button" disabled>打开原图</button>
+<button id="compareReference" type="button" aria-controls="referenceView" aria-pressed="false" title="请先打开原图" disabled>对比原图</button>
+<button class="icon" id="reloadDrawing" type="button" title="重新加载当前画稿" aria-label="重新加载当前画稿" disabled><i data-icon="refresh"></i></button>
+<button class="icon" id="grid" aria-label="透明底纹" aria-pressed="true" title="透明底纹"><i data-icon="checker"></i></button>
+</div></div></section>
+<aside id="aside" hidden><div id="sidebarResize" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="aside" aria-label="调整侧边栏宽度"></div><div class="sidehead"><div class="side-tabs" aria-label="侧栏面板"><button id="layerTab" aria-pressed="true" aria-controls="layerPanel">图层</button><button id="brushTab" aria-pressed="false" aria-controls="brushPanel">笔刷</button><button id="infoTab" aria-pressed="false" aria-controls="documentPanel">信息</button></div><button class="icon" id="hide" aria-label="收起侧栏" title="收起侧栏"><i data-icon="close"></i></button></div>
+<section class="sideblock"><h3>导航器</h3><div id="nav" title="点击定位画布"><canvas id="mini" aria-label="文档全貌"></canvas><div id="focusbox"></div></div></section>
+<section id="layerPanel" class="lp lpA" aria-label="图层"></section>
+<section id="brushPanel" aria-label="笔刷" hidden><p id="brushEmpty" hidden>没有笔刷</p><div id="brushList"></div></section>
+<div id="documentPanel" hidden><section class="sideblock"><h3>画布</h3><dl><div><dt>尺寸</dt><dd id="dims">—</dd></div><div><dt>文件大小</dt><dd id="bytes">—</dd></div></dl></section>
+<section class="sideblock"><h3>结构</h3><dl><div><dt>路径</dt><dd id="paths">—</dd></div><div><dt>图层组</dt><dd id="groups">—</dd></div><div><dt>渐变</dt><dd id="gradients">—</dd></div><div><dt>中心线笔迹</dt><dd id="pens">—</dd></div><div><dt>填色笔迹</dt><dd id="fills">—</dd></div></dl></section>
+</div></aside></main>
+<div id="floatCard" class="lp-card" role="tooltip" hidden></div>
+<dialog id="exportDialog"><form method="dialog"><div class="dialoghead"><h2>导出 PNG</h2><button class="icon" value="cancel" aria-label="关闭导出"><i data-icon="close"></i></button></div>
+<label for="ratio">导出倍率</label><select id="ratio"><option value="1">1×（原尺寸）</option><option value="2">2×</option><option value="4">4×</option></select><p id="outputDims"></p>
+<button type="button" id="save" class="primary"><i data-icon="download"></i>保存 PNG</button></form></dialog>
+<script id="rendererSource">/*__RENDERER__*/</script><script>/*__CAMERA__*/</script><script>/*__LAYER_MODEL__*/</script><script>/*__LAYER_STACK__*/</script><script type="application/octet-stream" id="gpuWasm">__GPU_WASM__</script><script type="text/plain" id="gpuWorkerSource">/*__GPU_BINDINGS__*/
+/*__GPU_WORKER__*/</script><script>/*__GPU_STUDIO__*/</script><script>/*__LAYER_THUMBNAILS__*/</script><script>/*__PANEL_SCRIPT__*/</script><script>/*__BRUSH_PANEL__*/</script><script>/*__LAYERS__*/</script><script>/*__WORKSPACE__*/</script><script>/*__APP__*/</script></body></html>

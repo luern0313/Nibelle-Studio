@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "presets": {
+    "sys-pen": {
+      "kind": "stroke", "label": "默认细笔",
+      "use": "精细分界、指缝、五官短线；显式写出运笔属性时的默认笔。",
+      "params": {"wander": 0, "stride": 16, "roughness": 0, "grain": 3, "bias": 0, "variation": 0, "dryness": 0, "flow": 1, "tooth": 0, "paperScale": 1.7, "edgeBlur": 0.25}
+    },
+    "sys-contour": {
+      "kind": "stroke", "extends": "sys-pen", "label": "弹性轮廓笔",
+      "use": "长发丝、发束分界、下颌和衣褶；用压力控制粗细与收锋。",
+      "params": {"edgeBlur": 0.50, "wander": 0.35, "variation": 0.15, "roughness": 0.12}
+    },
+    "sys-fill": {
+      "kind": "shape", "label": "平涂笔",
+      "use": "色块、阴影、亮芯和实心墨形；按形状合成填充与描边后柔化一次。",
+      "params": {"edgeBlur": 0.85}
+    }
+  }
+}

@@ -1,0 +1,4 @@
+interface:
+  display_name: "NibSVG 二次元临摹"
+  short_description: "读图选笔与材质，逐件 GPU 试绘，并打包复核分层 NibSVG"
+  default_prompt: "用 $nibsvg-anime-redraw 按原图定画法与层序，铺全图后逐件临摹，需要程序效果时在真实部件上试画。独显查形，恢复合成后用 compare 查看局部差异图，修后同框复比，最后从通过 GPU 检查的作品包验收交付。"
