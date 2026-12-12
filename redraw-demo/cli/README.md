@@ -206,14 +206,14 @@ if ($LASTEXITCODE -ne 0) { throw '原生构建失败' }
 - macOS 使用 `MacOSX12.3.sdk`、Rust 自带的 Darwin LLD 及 `darwin-link.exe` 响应文件适配器。链接器生成 ad hoc 签名。
 - 同一工具根下另有 cargo-zigbuild 0.24.1、wasm32 标准库和 wasm-bindgen 0.2.105。这套原生构建使用上述 Zig、Darwin LLD 和本机 GNU 工具。
 
-### 2026-12-10 校验值
+### 2026-12-11 校验值
 
 在独立目录构建五个目标，校验格式、架构和 macOS ad hoc 签名，再将平台程序同步到两处分发目录。逐个扫描程序的本机路径并核对两份副本的 SHA-256。两个 Linux 目标的最高 glibc 符号版本为 2.28。Windows 在硬件 Vulkan 上跑通 CLI 回归和独立 skill 的离线评估。macOS 和 Linux 完成交叉构建与文件校验。
 
 | 平台 | SHA-256 |
 | --- | --- |
-| Windows x64 | `837c5ecb0f38cae276850f467beed63b7eb3a4e950c172c25d2d4dfe61a25c1a` |
-| macOS x64 | `2ec1466eb73b9771f201e36c0f1b4259dc38f86d511c7e7c93085bf3f5ab466c` |
-| macOS ARM64 | `b34120d78e2dbc0835e29d45f32b1e4ab0409efa1322cd64bd504a6a0c828f7e` |
-| Linux x64 | `5b47f0df11da2ed83c104d91fc305d9ed73e3dd6f33ce32c06b8d18058ca1767` |
-| Linux ARM64 | `b26b66b7354c19efd70344ae005e7f26646a3da49afe0a588c4c8cf254f2cf84` |
+| Windows x64 | `5195ba344f4f3ad0137b115d39eb8a84131c787361763cb7d0cb71e20191dc44` |
+| macOS x64 | `3d1dde46e90888a43cb831b22996d2ccda58153e1c3910f800a349c42f9c9a50` |
+| macOS ARM64 | `4491475ab3069a0fb704ff574056a22e8d9089972935c10521e3be440200f3d6` |
+| Linux x64 | `529382a04d34dba7d3d284f5f9bcc89b0af21a089d24a35f3aff64395fbf1cf0` |
+| Linux ARM64 | `7eab5e6791a6284c60b239ca01453e33a8a935474f93202c87b9507038bf5e3d` |
