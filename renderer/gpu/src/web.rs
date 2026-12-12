@@ -1,9 +1,11 @@
 use crate::{
+    geometry::opacity,
     output::write_png_paced,
     package::{Artwork, NS},
+    render_pacer::RenderPacer,
     Renderer, Scene, ViewState,
 };
-use kurbo::Affine;
+use kurbo::{Affine, BezPath, PathEl};
 use std::{
     cell::RefCell,
     collections::{HashMap, HashSet},
@@ -25,6 +27,107 @@ pub fn install_diagnostics() {
 fn js_error(e: impl ToString) -> JsValue {
     JsValue::from_str(&e.to_string())
 }
+
+fn subpaths(path: &BezPath) -> impl Iterator<Item = &[PathEl]> + Clone {
+    path.elements()
+        .chunk_by(|_, next| !matches!(next, PathEl::MoveTo(_)))
+}
+
+// Kurbo skips stationary contours, even for round caps. Examining control points
+// also preserves curves that return to their own start after moving.
+fn contour_moves(path: &[PathEl]) -> bool {
+    let Some((PathEl::MoveTo(start), rest)) = path.split_first() else {
+        return false;
+    };
+    rest.iter().any(|element| match element {
+        PathEl::LineTo(end) => end != start,
+        PathEl::QuadTo(control, end) => control != start || end != start,
+        PathEl::CurveTo(first, second, end) => first != start || second != start || end != start,
+        _ => false,
+    })
+}
+
+fn pick_stroke_center(path: &BezPath) -> Option<String> {
+    let contours = subpaths(path);
+    // A bare MoveTo has no stroke in Canvas2D either.
+    if contours
+        .clone()
+        .all(|contour| contour.len() == 1 || contour_moves(contour))
+    {
+        return None;
+    }
+    let ink: BezPath = contours
+        .filter(|contour| contour_moves(contour))
+        .flatten()
+        .copied()
+        .collect();
+    Some(ink.to_svg())
+}
+
+// Keep the authored phase but don't widen a zero-length butt dash into a dot.
+// Return an empty pattern when every on-interval vanishes.
+fn pick_dashes(n: &crate::scene::Node) -> Option<(f64, Vec<f64>)> {
+    if n.path.is_none() || n.brush.is_some() || n.s("stroke", "none") == "none" {
+        return None;
+    }
+    let (offset, pattern) = n.dashes().ok().flatten()?;
+    if matches!(n.s("stroke-linecap", "butt"), "round" | "square")
+        || pattern.iter().step_by(2).all(|len| *len > 0.)
+    {
+        return Some((offset, pattern));
+    }
+    let Some(first) = (0..pattern.len()).step_by(2).find(|&i| pattern[i] > 0.) else {
+        return Some((0., Vec::new()));
+    };
+    let mut compact = Vec::new();
+    for i in (first..first + pattern.len()).step_by(2) {
+        let i = i % pattern.len();
+        if pattern[i] > 0. {
+            compact.push(pattern[i]);
+            compact.push(pattern[i + 1]);
+        } else {
+            *compact.last_mut().unwrap() += pattern[i + 1];
+        }
+    }
+    Some((offset - pattern[..first].iter().sum::<f64>(), compact))
+}
+
+async fn dash_center_svg(
+    path: &BezPath,
+    offset: f64,
+    pattern: &[f64],
+    pacer: &mut RenderPacer,
+) -> Result<String, JsValue> {
+    if pattern.is_empty() {
+        return Ok(String::new());
+    }
+    let mut dashes = BezPath::new();
+    for (index, element) in kurbo::dash(path.iter(), offset, pattern).enumerate() {
+        if index % 128 == 0 {
+            pacer.checkpoint().await.map_err(js_error)?;
+        }
+        dashes.push(element);
+    }
+
+    let mut svg = Vec::new();
+    let mut ink = BezPath::new();
+    for (index, subpath) in subpaths(&dashes).enumerate() {
+        if index % 128 == 0 {
+            pacer.checkpoint().await.map_err(js_error)?;
+        }
+        if contour_moves(subpath) {
+            ink.extend(subpath.iter().copied());
+            if ink.elements().len() >= 256 {
+                ink.write_to(&mut svg).map_err(js_error)?;
+                svg.push(b' ');
+                ink.truncate(0);
+            }
+        }
+    }
+    ink.write_to(&mut svg).map_err(js_error)?;
+    String::from_utf8(svg).map_err(js_error)
+}
+
 #[wasm_bindgen]
 pub struct GpuDrawing {
     artwork: Rc<Artwork>,
@@ -113,18 +216,69 @@ impl GpuDrawing {
         let mut report = scene.inspect(None, false).map_err(js_error)?;
         let rect = |r: kurbo::Rect| json!({"x":r.x0,"y":r.y0,"w":r.width(),"h":r.height()});
         report["fit"] = json!(scene.fit().as_coeffs());
-        report["nodes"]=scene.nodes.iter().enumerate().map(|(i,n)|json!({
-            "type":n.tag,"a":n.attrs,"style":n.style,"path":n.path.is_some(),"pen":n.brush.is_some(),
-            "edgeBlur":n.blur,"m":n.matrix.as_coeffs(),"label":n.label,"brushName":n.brush_name,
-            "paintBounds":rect(n.paint_bounds),"bounds":rect(n.bounds),"children":n.children,"painted":n.painted,
-            "clip":n.clip,"mask":n.mask,"geometryBase":n.clip_to,"alphaBase":n.alpha_to,
-            "bindings":scene.shaders.nodes.get(&i)
-        })).collect::<Vec<_>>().into();
         report["width"] = json!(scene.width);
         report["height"] = json!(scene.height);
+        // Geometry picking reads the same sRGB channels as the painter, including
+        // CSS colours whose original syntax is preserved by browser canvas APIs.
+        let values: HashSet<_> = scene
+            .nodes
+            .iter()
+            .filter(|n| n.path.is_some())
+            .flat_map(|n| [n.paint_value("fill"), n.paint_value("stroke")])
+            .collect();
+        let solids: HashMap<_, _> = values
+            .into_iter()
+            .filter(|v| *v != "none" && !v.starts_with("url("))
+            .filter_map(|v| crate::paint::rgba(v).ok().map(|color| (v, color)))
+            .collect();
+        report["nodes"] = scene.nodes.iter().enumerate().map(|(i, n)| {
+            let stroke = n.path.as_ref().filter(|_| {
+                let paint = n.paint_value("stroke");
+                n.brush.is_none()
+                    && paint != "none"
+                    && opacity(n.s("stroke-opacity", "1")) != Ok(0.)
+                    && opacity(n.a("opacity", "1")) != Ok(0.)
+                    && !solids.get(paint).is_some_and(|color| color[3] == 0.)
+            });
+            json!({
+                "type":n.tag,"a":n.attrs,"style":n.style,"path":n.path.is_some(),"pen":n.brush.is_some(),
+                "dash":stroke.and_then(|_| pick_dashes(n)),"strokeCenter":stroke.and_then(pick_stroke_center),
+                "edgeBlur":n.blur,"m":n.matrix.as_coeffs(),"label":n.label,"brushName":n.brush_name,
+                "paintBounds":rect(n.paint_bounds),"bounds":rect(n.bounds),"children":n.children,"painted":n.painted,
+                "clip":n.clip,"mask":n.mask,"geometryBase":n.clip_to,"alphaBase":n.alpha_to,
+                "bindings":scene.shaders.nodes.get(&i)
+            })
+        }).collect::<Vec<_>>().into();
+        report["solidPaints"] = json!(solids);
         // Every texture, material and effect instance, including those no layer uses.
         report["instances"] = json!(scene.shaders.instances);
         Ok(report.to_string())
+    }
+    /// Expand only the strokes requested by the selection tool. Indices refer
+    /// to the same immutable node table as metadata(), including after a reorder.
+    pub async fn dash_centers(
+        &self,
+        indices: Vec<u32>,
+        checkpoint: js_sys::Function,
+    ) -> Result<js_sys::Array, JsValue> {
+        let mut pacer = RenderPacer::worker(checkpoint, false);
+        let centers = js_sys::Array::new();
+        for index in indices {
+            let node = self
+                .scene
+                .nodes
+                .get(index as usize)
+                .ok_or_else(|| js_error("无效节点"))?;
+            let center = match (node.path.as_ref(), pick_dashes(node)) {
+                (Some(path), Some((offset, pattern))) => {
+                    let svg = dash_center_svg(path, offset, &pattern, &mut pacer).await?;
+                    JsValue::from_str(&svg)
+                }
+                _ => JsValue::NULL,
+            };
+            centers.push(&center);
+        }
+        Ok(centers)
     }
     pub fn set_layers(&mut self, json: &str) -> Result<(), JsValue> {
         self.state = serde_json::from_str(json).map_err(js_error)?;

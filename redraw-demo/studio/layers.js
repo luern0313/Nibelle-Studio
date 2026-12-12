@@ -38,9 +38,9 @@ class StudioShaderResources {
 }
 
 class LayerPanel extends LayerTree {
-  constructor(onChange,onMaskPreview){
+  constructor(onChange,onMaskPreview,selectionChanged){
     const app={doc:null,commit:edit=>this.commit(edit),
-      showMask:onMaskPreview,hideMask:()=>onMaskPreview(null)};
+      showMask:onMaskPreview,hideMask:()=>onMaskPreview(null),selectionChanged};
     super(document.getElementById("layerPanel"),app);
     this.onChange=onChange;
     this.cache=new WeakMap();

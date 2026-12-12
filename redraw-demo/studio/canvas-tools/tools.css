@@ -1,0 +1,36 @@
+.canvasrow{display:flex;flex:1;min-height:0}
+.canvasrow>#stage{flex:1;min-width:0}
+#canvasTools{
+  display:flex;flex:0 0 46px;flex-direction:column;align-items:center;
+  gap:4px;padding:8px 0;background:#f6f6f2;border-right:1px solid var(--edge);
+}
+#canvasTools button{
+  width:34px;height:34px;padding:0;border:0;border-radius:7px;
+  background:transparent;color:#5d625a;
+}
+#canvasTools button:hover{background:#ebebe5}
+#canvasTools button[aria-pressed=true]{background:var(--lp-sel);color:#654a3b;box-shadow:inset 0 0 0 1px #e0cdb9}
+#canvasTools .glyph,#canvasTools button svg{width:19px;height:19px}
+#stage[data-tool=select]:not(.dragging){cursor:default}
+#selectionOverlay{
+  position:absolute;inset:0;width:100%;height:100%;z-index:1;overflow:hidden;
+  pointer-events:none;--so-blue:#1f6fe5;
+}
+#selectionOverlay :is(.so-halo,.so-line,.so-hover,.so-box,.so-handle,.so-handle-halo){
+  fill:none;vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round;
+}
+.so-line,.so-box,.so-hover,.so-handle{stroke:var(--so-blue)}
+.so-line{stroke-width:1.6}
+.so-halo{stroke:white;stroke-width:3.6;stroke-opacity:.92}
+.so-faint{stroke-width:1;stroke-opacity:.8}
+.so-halo-thin{stroke-width:2.6;stroke-opacity:.6}
+.so-box{stroke-width:1}
+.so-hover{stroke-width:1.1}
+.so-hover-halo{stroke-width:2.8;stroke-opacity:.7}
+.so-handle{stroke-width:.8;stroke-opacity:.75}
+.so-handle-halo{stroke:white;stroke-width:2.2;stroke-opacity:.45}
+.so-ctrl{fill:var(--so-blue);stroke:white;stroke-width:.9}
+.so-anchor{fill:white;stroke:var(--so-blue);stroke-width:1.5}
+.so-anchor.so-first{fill:var(--so-blue)}
+.so-arrow{fill:var(--so-blue);stroke:white;stroke-width:1.2;stroke-linejoin:round}
+.so-hidden :is(.so-line,.so-halo,.so-box){stroke-dasharray:5 4}

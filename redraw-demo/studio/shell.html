@@ -1,7 +1,8 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NibSVG Studio（画布）</title><style>/*__STYLE__*/
 /*__PANEL_STYLE__*/
-/*__BRUSH_STYLE__*/</style></head>
+/*__BRUSH_STYLE__*/
+/*__CANVAS_STYLE__*/</style></head>
 <body>
 <header class="head"><div class="brand"><svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#242826"/><path d="M6 24Q11 21 15 11Q16 9 17 12L16 23Q17 26 20 21L26 13Q29 10 29 13" stroke="#f3b69e" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg><h1>NibSVG <span>Studio</span></h1></div>
 <div class="actions"><input id="file" type="file" accept=".nibsvg,.svg,image/svg+xml" multiple hidden><button id="open"><i data-icon="folder"></i>打开文件</button><button id="export" class="primary" disabled><i data-icon="download"></i>导出 PNG</button></div></header>
@@ -10,8 +11,14 @@
 <div id="documents" role="tablist" aria-label="打开的画稿"></div>
 <button id="info" class="icon" title="文档信息" aria-label="图层与文档信息" aria-expanded="false" disabled><i data-icon="sidebar"></i></button>
 </div>
-<div id="stage" tabindex="0" aria-label="作品画布，拖动平移，滚轮缩放"><p id="emptyState">拖入 NibSVG 或 SVG 文件</p><div id="paper" class="checked" hidden></div><div id="referenceView" hidden></div><div id="motion" hidden><div aria-hidden="true"></div><div><canvas id="view" aria-label="NibSVG 人物渲染"></canvas></div></div>
-<div id="toast" role="status" hidden></div><div id="drop" hidden>松开以打开文件</div></div>
+<div class="canvasrow">
+<div id="canvasTools" role="group" aria-label="画布工具">
+<button id="panTool" type="button" data-tool="pan" title="拖动（H）" aria-label="拖动" aria-keyshortcuts="H" aria-pressed="true"><i data-icon="hand"></i></button>
+<button id="selectTool" type="button" data-tool="select" title="选择（V）" aria-label="选择" aria-keyshortcuts="V" aria-pressed="false"><i data-icon="pointer"></i></button>
+</div>
+<div id="stage" data-tool="pan" tabindex="0" aria-label="作品画布，拖动平移，滚轮缩放"><p id="emptyState">拖入 NibSVG 或 SVG 文件</p><div id="paper" class="checked" hidden></div><div id="referenceView" hidden></div><div id="motion" hidden><div aria-hidden="true"></div><div><canvas id="view" aria-label="NibSVG 人物渲染"></canvas></div></div>
+<svg id="selectionOverlay" aria-hidden="true"></svg>
+<div id="toast" role="status" hidden></div><div id="drop" hidden>松开以打开文件</div></div></div>
 <div class="tools"><div class="status"><b></b><span id="status" role="status">请打开文件</span></div>
 <div class="zoombar"><button class="icon" id="minus" title="缩小" aria-label="缩小"><i data-icon="minus"></i></button><button id="zoom" title="原尺寸显示">100%</button><button class="icon" id="plus" title="放大" aria-label="放大"><i data-icon="plus"></i></button><span class="rule"></span><button id="fit" title="适应画布 (F)"><i data-icon="fit"></i><span>适应</span></button></div>
 <div class="canvas-actions">
@@ -34,4 +41,4 @@
 <label for="ratio">导出倍率</label><select id="ratio"><option value="1">1×（原尺寸）</option><option value="2">2×</option><option value="4">4×</option></select><p id="outputDims"></p>
 <button type="button" id="save" class="primary"><i data-icon="download"></i>保存 PNG</button></form></dialog>
 <script id="rendererSource">/*__RENDERER__*/</script><script>/*__CAMERA__*/</script><script>/*__LAYER_MODEL__*/</script><script>/*__LAYER_STACK__*/</script><script type="application/octet-stream" id="gpuWasm">__GPU_WASM__</script><script type="text/plain" id="gpuWorkerSource">/*__GPU_BINDINGS__*/
-/*__GPU_WORKER__*/</script><script>/*__GPU_STUDIO__*/</script><script>/*__LAYER_THUMBNAILS__*/</script><script>/*__PANEL_SCRIPT__*/</script><script>/*__BRUSH_PANEL__*/</script><script>/*__LAYERS__*/</script><script>/*__WORKSPACE__*/</script><script>/*__APP__*/</script></body></html>
+/*__GPU_WORKER__*/</script><script>/*__GPU_STUDIO__*/</script><script>/*__LAYER_THUMBNAILS__*/</script><script>/*__PANEL_SCRIPT__*/</script><script>/*__BRUSH_PANEL__*/</script><script>/*__LAYERS__*/</script><script>/*__CANVAS_TOOLS__*/</script><script>/*__WORKSPACE__*/</script><script>/*__APP__*/</script></body></html>

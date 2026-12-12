@@ -188,8 +188,12 @@ test("正式图层行、参数卡、聚焦和触屏长按使用同一个挂载�
     await page.mouse.move(0,0);
     await rose.press("ArrowRight");
     const material=page.locator('[data-binding="rose@material"]');
-    await page.keyboard.press("Tab");
-    await material.focus();await card.waitFor({state:"visible"});
+    // Finish scrolling before testing keyboard focus. Scrolling dismisses parameter cards.
+    await material.scrollIntoViewIfNeeded();
+    await page.evaluate(()=>new Promise(requestAnimationFrame));
+    await rose.locator('[data-action="grip"]').press("Tab");
+    assert.equal(await material.evaluate(node=>node.matches(":focus-visible")),true);
+    await card.waitFor({state:"visible"});
     assert.equal(await material.getAttribute("aria-describedby"),"floatCard");
     assert.match(await card.innerText(),/candies\.wgsl › sugar\(\)/);
     assert.match(await card.innerText(),/0\.34/);

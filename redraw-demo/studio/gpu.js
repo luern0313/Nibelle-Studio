@@ -56,7 +56,7 @@ const StudioGpu = (() => {
         this.jobs.push(job);
         const running = this.active;
         if (running && !running.preempted && running.rank > job.rank &&
-            (running.op === "paint" || running.op === "swatch")) {
+            (running.op === "paint" || running.op === "swatch" || running.op === "dashCenters")) {
           running.preempted = true;
           this.worker.postMessage({cancel:running.id});
         }
@@ -256,6 +256,7 @@ const StudioGpu = (() => {
     return paintCanvas(drawing.id,canvas,matrix,state,null,{priority:"thumbnail",signal});
   }
   return {open,release,releaseSurface,choose,paint,paintCoverage,renderBitmap,png,sampleSheet,paintSample,message,
+    dashCenters:(scene,indices,signal)=>request("dashCenters",{drawing:record(scene).id,indices},{priority:"prefetch",signal}),
     bindingPreview:(scene,address,w,h) => swatch(scene,w,h,{address}),
     resourcePreview:(scene,resource,w,h) => swatch(scene,w,h,{resource}),
     get enabled(){return enabled;}, get previewVersion(){return enabled ? generation : 0;},

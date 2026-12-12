@@ -8,6 +8,10 @@ function createGpuEndpoint(send, inWindow = false) {
   const surfaces = new Map();
   const yieldTask = () => globalThis.scheduler?.yield
     ? scheduler.yield() : new Promise(resolve => setTimeout(resolve, 0));
+  // Give incoming cancellation messages priority over a background continuation.
+  const yieldBackground = () => globalThis.scheduler?.postTask
+    ? scheduler.postTask(() => {}, {priority:"background"})
+    : new Promise(resolve => setTimeout(resolve, 0));
 
   function openDrawing(source) {
     return typeof source === "string" ? new wasm_bindgen.GpuDrawing(source)
@@ -60,10 +64,10 @@ function createGpuEndpoint(send, inWindow = false) {
     return surface;
   }
 
-  function checkpointFor(request) {
+  function checkpointFor(request, yieldCheckpoint = yieldTask) {
     return async waitForBatch => {
       if (waitForBatch) await renderDevice.queue.onSubmittedWorkDone();
-      await yieldTask();
+      await yieldCheckpoint();
       return !request.cancelled;
     };
   }
@@ -110,6 +114,8 @@ function createGpuEndpoint(send, inWindow = false) {
         return;
       }
       case "open": return addDrawing(args, !args.sample);
+      case "dashCenters": return getDrawing(args.drawing).drawing.dash_centers(args.indices,
+        checkpointFor(request, yieldBackground));
       case "release": {
         drawings.get(args.id)?.drawing.free();
         drawings.delete(args.id);

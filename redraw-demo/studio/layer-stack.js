@@ -81,6 +81,11 @@ class LayerStack {
     return this.apply();
   }
 
+  exitSolo(){
+    this.solo=null;
+    return this.apply();
+  }
+
   toggleEye(item){
     this.selected=item;
     item.visible=!item.visible;

@@ -6,7 +6,7 @@ use crate::{Scene, ViewState};
 use kurbo::{Affine, BezPath, Cap, Join, PathEl, Rect, Shape, Stroke, StrokeOpts};
 use std::collections::{HashMap, HashSet};
 
-fn rgba(value: &str) -> Result<[f32; 4]> {
+pub(crate) fn rgba(value: &str) -> Result<[f32; 4]> {
     value
         .parse::<csscolorparser::Color>()
         .map(|v| v.to_array().map(|n| n as f32))
@@ -505,10 +505,7 @@ impl Painter<'_> {
         Ok(at)
     }
     fn pigment(&mut self, n: &Node, mode: &str, m: Affine) -> Result<(usize, Affine)> {
-        let mut value = n.s(mode, if mode == "fill" { "black" } else { "none" });
-        if value == "currentColor" {
-            value = n.s("color", "black")
-        }
+        let value = n.paint_value(mode);
         if !value.starts_with("url(") {
             return Ok((self.solid(value)?, m.inverse()));
         }
@@ -650,22 +647,8 @@ impl Painter<'_> {
                     .with_join(join)
                     .with_caps(cap)
                     .with_miter_limit(number(n.s("stroke-miterlimit", "4"))?);
-                if let Some(s) = n
-                    .style
-                    .get("stroke-dasharray")
-                    .filter(|s| s.as_str() != "none")
-                {
-                    let mut pattern = numbers(s)?;
-                    if pattern.iter().any(|v| *v < 0.) {
-                        return Err("虚线长度不能为负".into());
-                    }
-                    if pattern.iter().any(|v| *v > 0.) {
-                        if pattern.len() % 2 == 1 {
-                            pattern.extend_from_within(..)
-                        }
-                        stroke =
-                            stroke.with_dashes(number(n.s("stroke-dashoffset", "0"))?, &pattern);
-                    }
+                if let Some((offset, pattern)) = n.dashes()? {
+                    stroke = stroke.with_dashes(offset, &pattern);
                 }
                 let outline =
                     stroke_paced(path, &stroke, 0.02 / max_scale(m).max(1e-8), self.pacer).await?;

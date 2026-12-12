@@ -288,16 +288,16 @@ let wasm_bindgen;
         WASM_VECTOR_LEN = arg.length;
         return ptr;
     }
-    function __wasm_bindgen_func_elem_3742(arg0, arg1, arg2) {
-        wasm.__wasm_bindgen_func_elem_3742(arg0, arg1, addHeapObject(arg2));
+    function __wasm_bindgen_func_elem_3771(arg0, arg1, arg2) {
+        wasm.__wasm_bindgen_func_elem_3771(arg0, arg1, addHeapObject(arg2));
     }
 
-    function __wasm_bindgen_func_elem_3720(arg0, arg1, arg2) {
-        wasm.__wasm_bindgen_func_elem_3720(arg0, arg1, addHeapObject(arg2));
+    function __wasm_bindgen_func_elem_3749(arg0, arg1, arg2) {
+        wasm.__wasm_bindgen_func_elem_3749(arg0, arg1, addHeapObject(arg2));
     }
 
-    function __wasm_bindgen_func_elem_4728(arg0, arg1, arg2, arg3) {
-        wasm.__wasm_bindgen_func_elem_4728(arg0, arg1, addHeapObject(arg2), addHeapObject(arg3));
+    function __wasm_bindgen_func_elem_4757(arg0, arg1, arg2, arg3) {
+        wasm.__wasm_bindgen_func_elem_4757(arg0, arg1, addHeapObject(arg2), addHeapObject(arg3));
     }
 
     const __wbindgen_enum_GpuAddressMode = ["clamp-to-edge", "repeat", "mirror-repeat"];
@@ -406,6 +406,19 @@ let wasm_bindgen;
         free() {
             const ptr = this.__destroy_into_raw();
             wasm.__wbg_gpudrawing_free(ptr, 0);
+        }
+        /**
+         * Expand only the strokes requested by the selection tool. Indices refer
+         * to the same immutable node table as metadata(), including after a reorder.
+         * @param {Uint32Array} indices
+         * @param {Function} checkpoint
+         * @returns {Promise<Array<any>>}
+         */
+        dash_centers(indices, checkpoint) {
+            const ptr0 = passArray32ToWasm0(indices, wasm.__wbindgen_export);
+            const len0 = WASM_VECTOR_LEN;
+            const ret = wasm.gpudrawing_dash_centers(this.__wbg_ptr, ptr0, len0, addHeapObject(checkpoint));
+            return takeObject(ret);
         }
         /**
          * @param {string} json
@@ -1180,7 +1193,7 @@ let wasm_bindgen;
                     const a = state0.a;
                     state0.a = 0;
                     try {
-                        return __wasm_bindgen_func_elem_4728(a, state0.b, arg0, arg1);
+                        return __wasm_bindgen_func_elem_4757(a, state0.b, arg0, arg1);
                     } finally {
                         state0.a = a;
                     }
@@ -1829,9 +1842,9 @@ let wasm_bindgen;
             const ret = getObject(arg0).valueOf();
             return addHeapObject(ret);
         };
-        imports.wbg.__wbindgen_cast_0d77c0a22b201c1e = function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { dtor_idx: 771, function: Function { arguments: [NamedExternref("GPUUncapturedErrorEvent")], shim_idx: 772, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, wasm.__wasm_bindgen_func_elem_3219, __wasm_bindgen_func_elem_3720);
+        imports.wbg.__wbindgen_cast_1f2daf43ef61bf44 = function(arg0, arg1) {
+            // Cast intrinsic for `Closure(Closure { dtor_idx: 777, function: Function { arguments: [NamedExternref("GPUUncapturedErrorEvent")], shim_idx: 778, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, wasm.__wasm_bindgen_func_elem_3248, __wasm_bindgen_func_elem_3749);
             return addHeapObject(ret);
         };
         imports.wbg.__wbindgen_cast_2241b6af4c4b2941 = function(arg0, arg1) {
@@ -1846,11 +1859,6 @@ let wasm_bindgen;
             const ret = v0;
             return addHeapObject(ret);
         };
-        imports.wbg.__wbindgen_cast_999942ada754af91 = function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { dtor_idx: 774, function: Function { arguments: [Externref], shim_idx: 775, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, wasm.__wasm_bindgen_func_elem_3735, __wasm_bindgen_func_elem_3742);
-            return addHeapObject(ret);
-        };
         imports.wbg.__wbindgen_cast_cb9088102bce6b30 = function(arg0, arg1) {
             // Cast intrinsic for `Ref(Slice(U8)) -> NamedExternref("Uint8Array")`.
             const ret = getArrayU8FromWasm0(arg0, arg1);
@@ -1859,6 +1867,11 @@ let wasm_bindgen;
         imports.wbg.__wbindgen_cast_d6cd19b81560fd6e = function(arg0) {
             // Cast intrinsic for `F64 -> Externref`.
             const ret = arg0;
+            return addHeapObject(ret);
+        };
+        imports.wbg.__wbindgen_cast_f25bc6c148ded22c = function(arg0, arg1) {
+            // Cast intrinsic for `Closure(Closure { dtor_idx: 780, function: Function { arguments: [Externref], shim_idx: 781, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, wasm.__wasm_bindgen_func_elem_3764, __wasm_bindgen_func_elem_3771);
             return addHeapObject(ret);
         };
         imports.wbg.__wbindgen_object_clone_ref = function(arg0) {

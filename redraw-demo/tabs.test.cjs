@@ -25,7 +25,10 @@ test("studio tabs retain the camera, layer baseline and original image across sw
     const b=file("B.svg",svg(rect("base","lime")));
     const c=file("C.nibsvg",svg(rect("base","orange")));
     const order=()=>page.locator("#layerTree>li>.layer-row").evaluateAll(rows=>rows.map(row=>row.dataset.layerId));
-    const paper=()=>page.locator("#paper").evaluate(node=>node.style.transform);
+    const paper=()=>page.locator("#paper").evaluate(node=>{
+      const {m41,m42}=new DOMMatrixReadOnly(node.style.transform);
+      return [m41,m42];
+    });
     const centerColor=color=>require("./tests/gpu-view.cjs").expectCenter(page,color);
 
     await picker.setInputFiles([a,file("bad.nibsvg","<broken>"),b,c]);
@@ -54,10 +57,14 @@ test("studio tabs retain the camera, layer baseline and original image across sw
     const image=name=>({name,mimeType:"image/png",buffer:Buffer.from(png,"base64")});
     await tab(a.name).click();await ready(a.name);
     await page.locator("#zoom").click();
-    const centered=await paper();
+    await page.waitForFunction(()=>document.getElementById("zoom").textContent==="100%");
+    const [x,y]=await paper();
+    const moved=[x-32,y];
     await page.locator("#stage").press("ArrowRight");
-    await page.waitForFunction(old=>document.getElementById("paper").style.transform!==old,centered);
-    const moved=await paper();
+    await page.waitForFunction(([x,y])=>{
+      const {m41,m42}=new DOMMatrixReadOnly(document.getElementById("paper").style.transform);
+      return m41===x&&m42===y;
+    },moved);
     await page.locator('[data-layer-id="base"] [data-action="grip"]').press("Alt+ArrowUp");
     await page.locator("#soloLayer").click();
     await centerColor([255,0,0,255]);
@@ -84,7 +91,7 @@ test("studio tabs retain the camera, layer baseline and original image across sw
     await page.evaluate(()=>window.releaseReference());
     assert.match(await compare.getAttribute("title"),/^A\.png/);
     assert.equal(await page.locator("#zoom").textContent(),"100%");
-    assert.equal(await paper(),moved);
+    assert.deepEqual(await paper(),moved);
     assert.deepEqual(await order(),["base","top"]);
     assert.equal(await page.locator("#soloLayer").getAttribute("aria-pressed"),"true");
     await page.locator("#resetLayers").click();

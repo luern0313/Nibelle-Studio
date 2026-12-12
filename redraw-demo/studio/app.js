@@ -6,7 +6,9 @@
     file:"M6 2h8l5 5v15H6Z M14 2v6h5",sidebar:"M3 4h18v16H3Z M15 4v16",close:"M6 6l12 12M18 6 6 18",
     minus:"M5 12h14",plus:"M5 12h14M12 5v14",fit:"M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5",
     checker:"M3 3h18v18H3Z M3 9h18M3 15h18M9 3v18M15 3v18",
-    refresh:"M20 5v5h-5 M19.3 9a8 8 0 1 0 .4 5"
+    refresh:"M20 5v5h-5 M19.3 9a8 8 0 1 0 .4 5",
+    hand:"M9 11.5V5.8a1.4 1.4 0 0 1 2.8 0v5.2 M11.8 10.5V4.6a1.4 1.4 0 0 1 2.8 0v5.9 M14.6 10.6V6a1.4 1.4 0 0 1 2.8 0v6.2 M17.4 9.4a1.4 1.4 0 0 1 2.8 0v4.8c0 4-2.9 6.8-6.6 6.8h-1.4c-2 0-3.4-.7-4.6-2.1L4.4 14.6a1.5 1.5 0 0 1 2.3-1.9L9 15",
+    pointer:"M6.5 3.5v14.2l3.9-3.6 2.6 5.8 2.5-1.1-2.6-5.7 5.3-.2Z"
   };
   function glyph(name){
     return '<svg class="glyph" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[name]+'"/></svg>';
@@ -16,20 +18,24 @@
   let mini=$("mini"),backendRevision=0,recovering=false,mayRecoverDevice=true;
   const aside=$("aside"),splitter=$("sidebarResize");
   const referenceView=$("referenceView"),compareReference=$("compareReference");
-  const compact=matchMedia("(max-width:760px)"),fingers=new Map(),tabs=[];
+  const compact=matchMedia("(max-width:760px)"),tabs=[];
   let activeTab=null,preview=null,openQueue=Promise.resolve(),tabId=0,exportSession=null;
   let referenceTarget=null,reloadTarget=null,heldReference=null,maskView=null,sidebarRequested=!compact.matches;
   let storageWarning=false,lastOpenedAt=0;
   const drawingTypes=[{description:"NibSVG / SVG 画稿",accept:{"image/svg+xml":[".nibsvg",".svg"]}}];
   let frameId=0,toastTimer,navScale=1,navLeft=0,navTop=0,navDirty=true;
   let pendingComposition=null,sidebarDrag=null,activationJob=null,wheelPause=0,failedView=null;
+  const canvasTools=new CanvasTools(stage,$("canvasTools"),new CanvasOverlay($("selectionOverlay")),{
+    select:selectFromCanvas,pan:panBy,zoom:setZoom,interaction:syncInteraction,available:()=>StudioGpu.enabled&&!maskView,report:message
+  });
   const layers=new LayerPanel(edit=>{
+    canvasTools.layersChanged();
     preview.invalidate(edit.damage);
     activeTab.probeJob?.abort();
     if(maskView){maskView.request?.abort();maskView.wanted=null;}
     pendingComposition={damage:NibSVG.mergeDamage(pendingComposition?.damage,edit.damage)};$("view").dataset.quality="preview";queue();
     brushes.sync();
-  },showMask);
+  },showMask,()=>canvasTools.render());
   const brushes=new BrushPanel($("brushPanel"),{
     commit:edit=>layers.commit(edit),
     reveal:item=>{showPanel("layers");layers.reveal(item);}
@@ -77,6 +83,7 @@
     if(typeof input==="number"&&compareReference.hasPointerCapture(input))compareReference.releasePointerCapture(input);
   }
   function showMask(item,kind){
+    canvasTools.clearHover();
     if(maskView){
       clearTimeout(maskView.timer);maskView.request?.abort();
       StudioGpu.releaseSurface(maskView.canvas);maskView.canvas.remove();maskView=null;
@@ -148,6 +155,7 @@
   }
   function fit(){
     if(!activeTab)return;
+    canvasTools.clearHover();
     const {scene,camera}=activeTab;
     const w=stage.clientWidth,h=stage.clientHeight,pad=Math.min(47,w*.05,h*.08);
     camera.zoom=Math.max(.001,Math.min((w-pad*2)/scene.width,(h-pad*2)/scene.height));
@@ -156,6 +164,7 @@
   }
   function setZoom(scale,x=stage.clientWidth/2,y=stage.clientHeight/2){
     if(!activeTab)return;
+    canvasTools.clearHover();
     const camera=activeTab.camera;
     clearTimeout(wheelPause);
     wheelPause=setTimeout(()=>{wheelPause=0;syncInteraction();},150);
@@ -164,6 +173,11 @@
     const next=Math.max(.01/dpr(),Math.min(32/dpr(),scale)),ratio=next/camera.zoom;
     camera.panX=x-(x-camera.panX)*ratio;camera.panY=y-(y-camera.panY)*ratio;
     camera.zoom=next;camera.fitMode=false;queue();
+  }
+  function panBy(dx,dy){
+    const camera=activeTab.camera;
+    camera.panX+=dx;camera.panY+=dy;
+    camera.fitMode=false;queue();
   }
   function queue(){if(!frameId)frameId=requestAnimationFrame(draw)}
   // Keep offscreen checker tiles out of the layer while preserving their 16 CSS px phase.
@@ -183,6 +197,7 @@
     p.width=paperWidth+"px";p.height=paperHeight+"px";
     p.transform="translate("+left+"px,"+top+"px)";
     if(!referenceView.hidden)placeReference();
+    canvasTools.render();
     try{
       if(pendingComposition!==null){
         const {damage}=pendingComposition;
@@ -304,7 +319,7 @@
     const ready=Boolean(activeTab)&&StudioGpu.enabled;
     $("emptyState").hidden=ready;
     $("paper").hidden=!ready;
-    for(const id of ["openReference","export","info","minus","plus","zoom","fit","grid"])$(id).disabled=!ready;
+    for(const id of ["openReference","export","info","minus","plus","zoom","fit","grid","panTool","selectTool"])$(id).disabled=!ready;
     $("status").textContent=ready?"正在渲染…":"请打开文件";
     if(!ready)$("zoom").textContent="—";
     updateReloadButton();
@@ -329,11 +344,11 @@
   function mountTab(tab,probe){
     if(exportSession&&exportSession.scene!==tab?.scene&&exportDialog.open)exportDialog.close();
     finishSidebarResize();
-    stopDragging();
     showMask(null);
     preview?.dispose();
     preview=null;pendingComposition=null;navDirty=true;failedView=null;
     activeTab=tab;
+    canvasTools.open(tab);
     showTabReference();
     if(tab){
       const oldView=$("view");const fresh=oldView.cloneNode(false);fresh.style.transform="";fresh.dataset.quality="preview";oldView.replaceWith(fresh);
@@ -645,11 +660,15 @@
   function sidebar(on){
     sidebarRequested=on;
     const show=on&&Boolean(activeTab);
+    const wasHidden=aside.hidden;
     if(!show)finishSidebarResize();
     aside.hidden=!show;
     layers.syncThumbnails();brushes.refresh();
     $("info").setAttribute("aria-expanded",String(show));
-    if(show){updateSidebarHandle();thumbnail()}
+    if(show){
+      updateSidebarHandle();thumbnail();
+      if(wasHidden&&canvasTools.selecting)layers.scrollToSelected();
+    }
   }
   // The sidebar shows one page at a time; the choice is shared by every drawing.
   const sidePages={layers:["layerTab","layerPanel"],brushes:["brushTab","brushPanel"],info:["infoTab","documentPanel"]};
@@ -660,50 +679,21 @@
     }
     layers.syncThumbnails();brushes.refresh();
   }
+  function selectFromCanvas(item){
+    if(!item){layers.select(null);return;}
+    if($("layerPanel").hidden)showPanel("layers");
+    layers.reveal(item,{focus:false});
+  }
   for(const [page,[tab]] of Object.entries(sidePages))$(tab).onclick=()=>showPanel(page);
   $("info").onclick=()=>sidebar($("aside").hidden);$("hide").onclick=()=>sidebar(false);
   compact.addEventListener("change",()=>sidebar(!compact.matches));
-  function coords(e){const b=stage.getBoundingClientRect();return [e.clientX-b.left,e.clientY-b.top]}
-  stage.addEventListener("wheel",e=>{
-    if(!activeTab)return;
-    e.preventDefault();
-    const delta=Math.max(-200,Math.min(200,e.deltaY*(e.deltaMode===1?16:1)));
-    setZoom(activeTab.camera.zoom*Math.exp(-delta*.003),...coords(e));
-  },{passive:false});
-  stage.onpointerdown=e=>{
-    if(!activeTab||(e.button!==0&&e.button!==1))return;
-    e.preventDefault();
-    stage.focus({preventScroll:true});stage.setPointerCapture(e.pointerId);
-    fingers.set(e.pointerId,coords(e));stage.classList.add("dragging");
-    syncInteraction();
-  };
-  stage.onpointermove=e=>{
-    if(!fingers.has(e.pointerId)||!activeTab)return;
-    const camera=activeTab.camera;
-    const old=fingers.get(e.pointerId),pos=coords(e);fingers.set(e.pointerId,pos);
-    if(fingers.size===2){
-      const q=[...fingers.entries()].find(([id])=>id!==e.pointerId)[1],dist=p=>Math.hypot(p[0]-q[0],p[1]-q[1]);
-      if(dist(old)>1)setZoom(camera.zoom*dist(pos)/dist(old),(old[0]+q[0])/2,(old[1]+q[1])/2);
-      camera.panX+=(pos[0]-old[0])/2;camera.panY+=(pos[1]-old[1])/2;
-    }else{camera.panX+=pos[0]-old[0];camera.panY+=pos[1]-old[1]}
-    camera.fitMode=false;queue();
-  };
-  function finishPointer(e){
-    if(!fingers.delete(e.pointerId)||fingers.size)return;
-    stage.classList.remove("dragging");syncInteraction();
-  }
-  stage.onpointerup=stage.onpointercancel=stage.onlostpointercapture=finishPointer;
-  function stopDragging(){
-    for(const id of fingers.keys())if(stage.hasPointerCapture(id))stage.releasePointerCapture(id);
-    fingers.clear();stage.classList.remove("dragging");syncInteraction();
-  }
   function syncInteraction(){
-    const dragging=fingers.size>0||Boolean(sidebarDrag);
+    const dragging=canvasTools.dragging||Boolean(sidebarDrag);
     preview?.setDragging(dragging);
     const busy=dragging||Boolean(wheelPause)||recovering;
     layers.thumbnails?.setPaused(busy);brushes.setPaused(busy);
   }
-  function cancelInputs(){stopDragging();hideReference();layers.cancelInteraction();finishSidebarResize();}
+  function cancelInputs(){canvasTools.cancel();hideReference();layers.cancelInteraction();finishSidebarResize();}
   window.addEventListener("blur",cancelInputs);
   document.addEventListener("visibilitychange",()=>{
     if(document.hidden)cancelInputs();
@@ -711,9 +701,10 @@
     queue();
     layers.syncThumbnails();brushes.refresh();
   });
-  stage.ondblclick=fit;
+  stage.ondblclick=()=>{if(canvasTools.mode==="pan")fit();};
   nav.onpointerdown=e=>{
     if(!activeTab)return;
+    canvasTools.clearHover();
     const b=mini.getBoundingClientRect(),camera=activeTab.camera;
     camera.panX=stage.clientWidth/2-(e.clientX-b.left)/navScale*camera.zoom;
     camera.panY=stage.clientHeight/2-(e.clientY-b.top)/navScale*camera.zoom;
@@ -721,20 +712,24 @@
   };
   window.addEventListener("keydown",e=>{
     if($("exportDialog").open||["INPUT","SELECT","TEXTAREA"].includes(e.target.tagName))return;
+    if(e.key==="Alt")canvasTools.altChanged(true);
     if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="o"){e.preventDefault();pickDrawings();return}
     if(!activeTab||e.ctrlKey||e.metaKey||e.altKey)return;
     const camera=activeTab.camera;
+    if(e.key.toLowerCase()==="h")canvasTools.setMode("pan");
+    if(e.key.toLowerCase()==="v")canvasTools.setMode("select");
+    if(e.key==="Escape")canvasTools.clearSelection();
     if(e.key==="f"||e.key==="F")fit();
     if(e.key==="1")setZoom(1/dpr());
     if(e.key==="+"||e.key==="=")setZoom(camera.zoom*1.4142);
     if(e.key==="-")setZoom(camera.zoom/1.4142);
     if(e.target===stage&&e.key.startsWith("Arrow")){
       e.preventDefault();
-      camera.panX+=({ArrowLeft:32,ArrowRight:-32}[e.key]||0);
-      camera.panY+=({ArrowUp:32,ArrowDown:-32}[e.key]||0);
-      camera.fitMode=false;queue();
+      canvasTools.clearHover();
+      panBy(({ArrowLeft:32,ArrowRight:-32}[e.key]||0),({ArrowUp:32,ArrowDown:-32}[e.key]||0));
     }
   });
+  window.addEventListener("keyup",e=>{if(e.key==="Alt")canvasTools.altChanged(false);});
   const exportDialog=$("exportDialog"),saveButton=$("save"),ratio=$("ratio");
   function updateOutput(){
     if(!exportSession)return;
@@ -784,7 +779,9 @@
   window.addEventListener("resize",resize);
   function syncRendererControls(reason=""){
     $("export").disabled=!activeTab||!StudioGpu.enabled;
+    $("panTool").disabled=$("selectTool").disabled=$("export").disabled;
     if(reason){
+      canvasTools.cancel();canvasTools.render();
       $("motion").hidden=true;
       $("status").textContent="GPU 不可用";
       message("GPU 不可用，"+reason);

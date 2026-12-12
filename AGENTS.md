@@ -5,7 +5,7 @@
 ## 目录导航
 
 - `renderer/` 维护 GPU 核心、作品包、WGSL 与共用笔库及构建脚本。改动 Rust 后按目标运行 `renderer/build.py --native` 或 `--web`。
-- `redraw-demo/` 包含工作台、CLI、测试和示例。图层面板源码在 `redraw-demo/studio/layer-panel/`，侧栏笔刷页在 `redraw-demo/studio/brush-panel/`，改动界面后用 `redraw-demo/build_studio.py` 重建 `redraw-demo/studio.html`，回归测试直接打开这个离线页面。
+- `redraw-demo/` 包含工作台、CLI、测试和示例。画布工具、点选与选中轮廓在 `redraw-demo/studio/canvas-tools/`，图层面板在 `redraw-demo/studio/layer-panel/`，侧栏笔刷页在 `redraw-demo/studio/brush-panel/`。改动界面后用 `redraw-demo/build_studio.py` 重建 `redraw-demo/studio.html`，回归测试直接打开这个离线页面。
 - `nibsvg-anime-redraw/` 存放项目内的临摹 skill。执行临摹任务先读其中的 `SKILL.md`，修改这套说明时先读[临摹技能维护](#临摹技能维护)。
 - [五平台原生构建](redraw-demo/cli/README.md#五平台原生构建) 记录 CLI 的交叉构建、分发和验收范围。
 

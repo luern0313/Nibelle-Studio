@@ -72,6 +72,28 @@ impl Node {
     pub fn s<'a>(&'a self, k: &str, default: &'a str) -> &'a str {
         attr(&self.style, k, default)
     }
+    pub fn paint_value(&self, mode: &str) -> &str {
+        match self.s(mode, if mode == "fill" { "black" } else { "none" }) {
+            "currentColor" => self.s("color", "black"),
+            value => value,
+        }
+    }
+    pub(crate) fn dashes(&self) -> Result<Option<(f64, Vec<f64>)>> {
+        let Some(value) = self.style.get("stroke-dasharray").filter(|s| *s != "none") else {
+            return Ok(None);
+        };
+        let mut pattern = numbers(value)?;
+        if pattern.iter().any(|v| *v < 0.) {
+            return Err("虚线长度不能为负".into());
+        }
+        if !pattern.iter().any(|v| *v > 0.) {
+            return Ok(None);
+        }
+        if pattern.len() % 2 == 1 {
+            pattern.extend_from_within(..);
+        }
+        Ok(Some((number(self.s("stroke-dashoffset", "0"))?, pattern)))
+    }
     pub fn visible(&self) -> bool {
         self.a("display", "") != "none"
             && !matches!(self.s("visibility", "visible"), "hidden" | "collapse")
@@ -642,10 +664,24 @@ impl Scene {
         let bounds = path.as_ref().map(Shape::bounding_box).unwrap_or_default();
         let pad = if let Some(pen) = &pen {
             pen.extent
-        } else if attr(&style, "stroke", "none") == "none" {
-            0.
+        } else if let Some(path) = path
+            .as_ref()
+            .filter(|_| attr(&style, "stroke", "none") != "none")
+        {
+            let width = number(attr(&style, "stroke-width", "1"))?.max(0.);
+            // Smooth primitives and rectangular corners fit within the usual cap
+            // padding. Only joined path segments can produce a longer miter.
+            let limit = number(attr(&style, "stroke-miterlimit", "4")).unwrap_or(4.);
+            let long_join = limit > 4.
+                && matches!(tag, "path" | "polygon" | "polyline")
+                && !matches!(attr(&style, "stroke-linejoin", "miter"), "round" | "bevel")
+                && path.elements().windows(2).any(|pair| {
+                    pair.iter()
+                        .all(|el| !matches!(el, kurbo::PathEl::MoveTo(_)))
+                });
+            width * if long_join { limit * 0.5 } else { 2. }
         } else {
-            number(attr(&style, "stroke-width", "1"))? * 2.
+            0.
         };
         let paint_bounds = bounds.inflate(pad + blur * 4., pad + blur * 4.);
         let label = a

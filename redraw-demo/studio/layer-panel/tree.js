@@ -10,7 +10,10 @@ function buildTools(app,find,fold){
     const role=e.target.closest("[data-role]")?.dataset.role;
     if(role){app.commit(doc.stack.toggleRole(role));return}
     const act=e.target.closest("[data-act]")?.dataset.act;
-    if(act==="solo"&&doc.stack.selected)app.commit(doc.stack.isolate(doc.stack.selected));
+    if(act==="solo"){
+      if(doc.stack.solo)app.commit(doc.stack.exitSolo());
+      else if(doc.stack.selected)app.commit(doc.stack.isolate(doc.stack.selected));
+    }
     if(act==="reset")app.commit(doc.stack.reset());
   });
   return {el:bar,open(doc){
@@ -52,7 +55,7 @@ class LayerTree{
     });
     this.findBar.addEventListener("click",e=>{if(e.target.closest('[data-act="closefind"]'))this.toggleFind(false);});
     this.soloBar=UI.el("div.lp-solobar",{hidden:true});
-    this.soloBar.addEventListener("click",e=>{if(e.target.closest('[data-act="unsolo"]')&&this.doc.stack.solo)this.app.commit(this.doc.stack.isolate(this.doc.stack.solo));});
+    this.soloBar.addEventListener("click",e=>{if(e.target.closest('[data-act="unsolo"]')&&this.doc.stack.solo)this.app.commit(this.doc.stack.exitSolo());});
     this.context=UI.el("nav.lpA-context",{hidden:true,"aria-label":"所在的组"});
     this.context.addEventListener("click",e=>{
       const key=e.target.closest("[data-crumb]")?.dataset.crumb,item=key&&this.doc.stack.items.get(key);
@@ -121,13 +124,36 @@ class LayerTree{
     this.tools.el.querySelector('[data-act="find"]').setAttribute("aria-pressed",String(!this.findBar.hidden));
   }
   save(){return {scroll:this.scroll.scrollTop,query:this.query,find:!this.findBar.hidden}}
-  reveal(item){
-    this.searchFolds.clear();this.input.value="";
-    // The root's fold controls only its own shader list. Its layers are already in the tree.
-    for(const p of PanelModel.ancestors(item))if(p.parent)p.open=true;
-    this.doc.stack.selected=item;this.query="";this.render();
-    const row=this.rows.get(item);
-    if(row){row.scrollIntoView({block:"center"});row.classList.remove("is-flash");void row.offsetWidth;row.classList.add("is-flash");row.focus({preventScroll:true});}
+  select(item){
+    const previous=this.doc.stack.selected;
+    if(previous===item)return;
+    this.doc.stack.selected=item;
+    for(const changed of [previous,item]){
+      const row=this.rows.get(changed);
+      if(row)this.rowState(row,changed);
+    }
+    this.updateSelection();
+    this.app.selectionChanged();
+  }
+  scrollToSelected(){
+    const row=this.rows.get(this.doc?.stack.selected);
+    row?.scrollIntoView({block:"center"});
+    return row;
+  }
+  reveal(item,{focus=true}={}){
+    if(this.query||!this.rows.has(item)){
+      this.searchFolds.clear();this.query="";this.input.value="";
+      // The root's fold controls its shaders; top-level layers are always in the tree.
+      for(const p of PanelModel.ancestors(item))if(p.parent)p.open=true;
+      this.doc.stack.selected=item;
+      this.render();
+      this.app.selectionChanged();
+    }else this.select(item);
+    const row=this.scrollToSelected();
+    if(row){
+      row.classList.remove("is-flash");void row.offsetWidth;row.classList.add("is-flash");
+      if(focus)row.focus({preventScroll:true});
+    }
   }
   render(){
     if(!this.doc)return;
@@ -253,7 +279,7 @@ class LayerTree{
     const s=this.doc.stack;
     // The canvas row only selects the whole drawing; it cannot be hidden, isolated or moved.
     if(!item.parent){
-      if(act==="select"){s.selected=null;this.update();return true;}
+      if(act==="select"){this.select(null);return true;}
       if(act==="eye"||act==="grip")return true;
     }
     switch(act){
@@ -261,7 +287,7 @@ class LayerTree{
       case "fold":this.setOpen(item,!this.isOpen(item));this.render();this.restoreFocus(item.key,control.dataset.act);return true;
       case "select":
         if(s.solo&&s.solo!==item){this.app.commit(s.isolate(item));return true}
-        s.selected=item;this.update();return true;
+        this.select(item);return true;
       case "fx":this.app.commit(s.toggleBinding(control.dataset.address));return true;
       case "source":{const target=this.doc.named.get(control.dataset.source);if(target)this.reveal(target);return true}
     }
@@ -269,9 +295,16 @@ class LayerTree{
   }
   update(){
     for(const [item,row] of this.rows){this.rowState(row,item);this.updateEye(row.querySelector('[data-act="eye"]'),item);}
+    this.updateSelection();
+  }
+  updateSelection(){
     // One row stays in the tab order so the tree can be reached from the keyboard.
-    const entry=this.rows.get(this.doc.stack.selected)??this.visibleRows()[0];
-    for(const row of this.rows.values())row.tabIndex=row===entry?0:-1;
+    const entry=this.rows.get(this.doc.stack.selected)??this.tree.querySelector(".lp-treeitem");
+    const previous=this.tree.querySelector('.lp-treeitem[tabindex="0"]');
+    if(previous!==entry){
+      if(previous)previous.tabIndex=-1;
+      if(entry)entry.tabIndex=0;
+    }
     this.tools.update(this.doc);
     const s=this.doc.stack,sel=s.selected;
     // Darken the guide of the group that holds the selected layer.

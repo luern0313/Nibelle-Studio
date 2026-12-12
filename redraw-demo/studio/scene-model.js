@@ -5,18 +5,25 @@ function createRenderCanvas(width,height){
   return canvas;
 }
 const NibSVG=(()=>{
+  function opacity(value="1"){
+    return Math.min(1,Math.max(0,parseFloat(value)/(value.endsWith("%")?100:1)));
+  }
   function model(report){
-    const nodes=report.nodes;
-    for(const node of nodes){
+    const nodes=report.nodes,dashed=[];
+    for(const [index,node] of nodes.entries()){
       node.m=new DOMMatrix(node.m);
       for(const list of ["children","painted"])node[list]=node[list].map(i=>nodes[i]);
       for(const key of ["clip","mask","alphaBase","geometryBase"])node[key]=nodes[node[key]]??null;
       node.clipTo=node.a["nib:clipTo"];node.alphaTo=node.a["nib:alphaTo"];
+      if(node.dash){
+        if(node.dash[1].length){node.dashIndex=index;dashed.push(node);}
+        else node.dashCenter="";
+      }
     }
     const stats=report.documentStats;
     stats.usage=new Map();
     for(const n of nodes)if(n.path&&n.brushName)stats.usage.set(n.brushName,(stats.usage.get(n.brushName)??0)+1);
-    return {width:report.width,height:report.height,tree:nodes[0],stats,
+    return {width:report.width,height:report.height,viewBox:report.viewBox,solidPaints:new Map(Object.entries(report.solidPaints)),tree:nodes[0],stats,dashed,
       resources:report.resources,instances:report.instances??{},title:nodes[0].label,fit:new DOMMatrix(report.fit),hasShaders:report.bindings.length>0,
       presets:new Map(Object.entries(report.presets))};
   }
@@ -47,7 +54,7 @@ const NibSVG=(()=>{
     const rect={x,y,w:Math.max(0,Math.min(w,Math.ceil(r)+3)-x),h:Math.max(0,Math.min(h,Math.ceil(b)+3)-y)};
     return rect.w*rect.h<w*h*.5?rect:null;
   }
-  return {model,box,fitMatrix:scene=>scene.fit,mergeDamage,layerDamage,damageRect,
+  return {model,box,opacity,fitMatrix:scene=>scene.fit,mergeDamage,layerDamage,damageRect,
     outputSize:(scene,scale)=>[Math.round(scene.width*scale),Math.round(scene.height*scale)],
     fitsCanvas:(w,h)=>w>0&&h>0&&w<=16384&&h<=16384&&w*h<=64000000};
 })();

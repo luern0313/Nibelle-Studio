@@ -55,7 +55,8 @@ test("layer edits keep the last committed pixels moving until the newest overvie
 test("regional painting matches an independent composition through blur, masks, transforms and batched layer edits",async()=>{
   const browser=await chromium.launch(launchOptions());
   try{
-    const page=await browser.newPage({viewport:{width:1120,height:780},deviceScaleFactor:1.25});
+    // Leave room for the 46 CSS px tool rail to preserve the fixture's original GPU sample positions.
+    const page=await browser.newPage({viewport:{width:1166,height:780},deviceScaleFactor:1.25});
     const support=require("./tests/gpu-view.cjs");await support.installGPUReadback(page);
     await page.goto(pathToFileURL(path.join(__dirname,"studio.html")).href);
     const ready=()=>page.waitForFunction(()=>document.querySelector("#view")?.dataset.quality==="exact");
@@ -72,6 +73,7 @@ test("regional painting matches an independent composition through blur, masks, 
     await support.trackGPUFrames(page);
     await page.locator("#file").setInputFiles({name:"damage.nibsvg",mimeType:"image/svg+xml",buffer:Buffer.from(source)});
     await page.waitForFunction(()=>document.querySelector("#filename")?.textContent==="damage.nibsvg");await ready();
+    assert.deepEqual(await page.locator("#view").evaluate(c=>[c.width,c.height]),[970,754]);
     async function check(actions){
       await page.evaluate(actions=>{
         window.testRegion=undefined;

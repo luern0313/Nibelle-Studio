@@ -8,6 +8,7 @@ ROOT = Path(__file__).resolve().parent
 UI = ROOT / "studio"
 PANEL = UI / "layer-panel"
 BRUSHES = UI / "brush-panel"
+CANVAS = UI / "canvas-tools"
 ENGINE = ROOT.parent / "renderer"
 
 
@@ -29,6 +30,8 @@ def build():
         "PANEL_SCRIPT": (PANEL, ("ui.js", "model.js", "shader-card.js", "tree.js")),
         "BRUSH_STYLE": (BRUSHES, ("panel.css",)),
         "BRUSH_PANEL": (BRUSHES, ("model.js", "samples.js", "panel.js")),
+        "CANVAS_STYLE": (CANVAS, ("tools.css",)),
+        "CANVAS_TOOLS": (CANVAS, ("geometry.js", "stroke-hit.js", "hit-test.js", "overlay.js", "tools.js")),
     }.items():
         page = page.replace("/*__" + marker + "__*/", "\n".join((folder / f).read_text(encoding="utf-8") for f in files))
     for label, path in [("STYLE",UI/"studio.css"),
