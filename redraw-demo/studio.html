@@ -1,11 +1,81 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NibSVG Studio（画布）</title><style>:root{color-scheme:light;--ink:#242824;--sub:#6c7069;--edge:#dedfd9;--paper:#fcfcf9;--accent:#ad593f;font:14px/1.5 Inter,"Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;color:var(--ink);background:var(--paper)}
-*{box-sizing:border-box}body{margin:0;height:100dvh;min-height:320px;display:flex;flex-direction:column}button,select{font:inherit;color:inherit}button{cursor:pointer;border:1px solid var(--edge);background:#fff;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:7px 13px;font-weight:500}button:hover{background:#f1f1ed}button:focus-visible,select:focus-visible,#stage:focus-visible{outline:2px solid #b76d53;outline-offset:-2px}button:disabled{opacity:.45;cursor:default}.primary{background:#292e29;color:white;border-color:#292e29}.primary:hover{background:#434940}.head{display:flex;justify-content:space-between;align-items:center;height:74px;flex:none;padding:0 28px;border-bottom:1px solid var(--edge)}.brand,.actions,.status,.zoombar,.dialoghead{display:flex;align-items:center}.brand{gap:11px}.brand h1{margin:0;font:650 24px/1 Geist,Inter,"Segoe UI",sans-serif;letter-spacing:-1.35px}.brand h1 span{font-weight:350;color:#64675f}.actions{gap:9px}.glyph{width:17px;height:17px;display:block;flex:none}.icon{padding:6px;border-color:transparent;background:transparent;width:33px;height:33px}.icon:hover{background:#eeefe9}main{display:flex;flex:1;min-height:0}.workspace{flex:1;min-width:0;display:flex;flex-direction:column}.tabbar{height:47px;display:flex;align-items:center;justify-content:space-between;background:#f6f6f2;padding-right:10px;border-bottom:1px solid var(--edge)}
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NibSVG Studio（画布）</title><style>:root{color-scheme:light;--head-height:56px;--warning:#a7361e;--ink:#242824;--sub:#6c7069;--edge:#dedfd9;--paper:#fcfcf9;--accent:#ad593f;font:14px/1.5 Inter,"Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;color:var(--ink);background:var(--paper)}
+*{box-sizing:border-box}body{margin:0;height:100dvh;min-height:320px;display:flex;flex-direction:column}button,select{font:inherit;color:inherit}button{cursor:pointer;border:1px solid var(--edge);background:#fff;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:7px 13px;font-weight:500}button:hover{background:#f1f1ed}button:focus-visible,select:focus-visible,#stage:focus-visible{outline:2px solid #b76d53;outline-offset:-2px}button:disabled{opacity:.45;cursor:default}.primary{background:#292e29;color:white;border-color:#292e29}.primary:hover{background:#434940}
+.head{display:flex;justify-content:space-between;align-items:center;height:var(--head-height);flex:none;padding:0 20px;border-bottom:1px solid var(--edge);white-space:nowrap}
+.brand,.actions,.status,.zoombar,.dialoghead,.about-brand{display:flex;align-items:center}
+.brand,.actions{gap:9px}
+.brand h1,.about-brand h2{margin:0;font:650 20px/1.1 Geist,Inter,"Segoe UI",sans-serif;letter-spacing:-1px}
+.brand h1 span,.about-brand h2 span{font-weight:350;color:#64675f}
+.actions button{height:34px;padding:0 12px}
+#about{margin-left:-6px;color:var(--sub);border-radius:0}
+#gpuNotice{position:relative;height:34px;gap:6px;padding:0 3px;margin-left:2px;border:0;border-radius:0;background:transparent;color:var(--warning);font-size:13px;font-weight:600}
+#gpuNotice::before{content:"";height:16px;width:1px;background:var(--edge);margin-right:10px}
+#gpuNotice[data-kind=error]{color:#bd2927}
+#gpuNotice:hover span,#gpuGuide:hover span,#aboutDialog a:hover{text-decoration:underline;text-underline-offset:3px}
+#gpuNotice .glyph,.gpu-heading strong .glyph{stroke-width:2}
+.glyph{width:17px;height:17px;display:block;flex:none}.icon{padding:6px;border-color:transparent;background:transparent;width:33px;height:33px}.icon:hover{background:#eeefe9}main{display:flex;flex:1;min-height:0}.workspace{flex:1;min-width:0;display:flex;flex-direction:column}.tabbar{height:47px;display:flex;align-items:center;justify-content:space-between;background:#f6f6f2;padding-right:10px;border-bottom:1px solid var(--edge)}
 #stage{position:relative;flex:1;min-height:0;overflow:hidden;isolation:isolate;touch-action:none;user-select:none;cursor:grab;outline:none;background-color:#e6e7e0;background-image:radial-gradient(#bdc0b6 .7px,transparent .85px);background-size:10px 10px}#stage.dragging{cursor:grabbing}#paper{position:absolute;pointer-events:none;will-change:transform;background-color:#f8f7f3;box-shadow:0 0 0 1px #3d44301f,0 9px 26px #33352e17}#paper.checked{background-color:#faf9f6;background-image:conic-gradient(#f0efe9 25%,transparent 0 50%,#f0efe9 0 75%,transparent 0);background-size:16px 16px}#drop,#toast{position:absolute;z-index:2}#drop{inset:12px;display:grid;place-items:center;background:#fcfbf0eb;color:#75452d;border:2px dashed var(--accent);border-radius:10px;font-size:20px;font-weight:600;pointer-events:none}#toast{bottom:16px;left:50%;transform:translateX(-50%);padding:8px 16px;background:#343a33;color:white;box-shadow:0 3px 15px #0002;border-radius:8px;max-width:88%;cursor:default}
 .tools{position:relative;height:56px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 17px;border-top:1px solid var(--edge);gap:8px}.status{gap:8px;color:var(--sub);font-size:12px}.status b{width:7px;height:7px;border-radius:50%;background:#739579}.zoombar{position:absolute;left:50%;transform:translateX(-50%);gap:1px;background:#f3f3ef;border-radius:7px;padding:2px}.zoombar button{border:0;padding:4px 9px;background:transparent;height:30px;font-size:12px}.zoombar button:hover{background:#e2e4dc}.zoombar .icon{width:30px}.zoombar #zoom{min-width:56px;font-variant-numeric:tabular-nums}.rule{width:1px;height:16px;background:#cccec6;margin:0 3px}
 aside{position:relative;flex:none;border-left:1px solid var(--edge);background:var(--paper);overflow:auto}.sidehead,.sideblock{padding:18px 21px}.sidehead{height:47px;display:flex;align-items:center;justify-content:space-between;padding-right:13px;border-bottom:1px solid var(--edge)}h2,h3,p,ul,dl,dd{margin:0}h2{font-size:15px}h3{font-size:13px;font-weight:650;margin-bottom:12px}.sideblock+.sideblock{border-top:1px solid var(--edge)}#nav{height:115px;position:relative;cursor:crosshair;background:#e8e8e0;overflow:hidden;outline:1px solid #0001;outline-offset:-1px}#mini{position:absolute}#focusbox{position:absolute;left:0;top:0;border:1px solid #a96546;pointer-events:none;box-shadow:0 0 0 1000px #30362e1c}dl>div{display:flex;justify-content:space-between;align-items:center;gap:8px}dl>div+div{margin-top:9px}dt{color:var(--sub);font-size:12px}dd{font-size:12px;font-variant-numeric:tabular-nums;font-family:"Segoe UI",sans-serif}
 dialog{width:min(350px,90vw);border:1px solid var(--edge);border-radius:14px;padding:23px;color:var(--ink);box-shadow:0 16px 80px #0002}dialog::backdrop{background:#252b2440}dialog form{display:grid;gap:12px}.dialoghead{justify-content:space-between;margin-bottom:4px}dialog label,dialog p{font-size:13px;color:var(--sub)}dialog select{padding:9px 12px;border:1px solid var(--edge);border-radius:6px;background:#f8f8f4}dialog .primary{margin-top:6px}[hidden]{display:none!important}
-@media(max-width:760px){.head{height:62px;padding:0 14px}.brand h1{font-size:20px}.brand svg{width:30px;height:30px}.actions{gap:5px}.actions button{padding:6px 9px;font-size:12px}.head .glyph{width:15px}aside{position:absolute;right:0;top:62px;bottom:0;z-index:5;box-shadow:-8px 0 32px #2222}.tabbar{height:42px}.tools{padding:0 8px}.status{font-size:11px}.tools .zoombar{position:static;transform:none}}
+#aboutDialog{--inset:24px;width:min(432px,calc(100% - 32px));max-width:none;max-height:calc(100dvh - 24px);padding:0;border-radius:0;overscroll-behavior:contain}
+.about-body{padding:var(--inset)}
+.about-brand{gap:14px}
+.about-brand h2{font-size:23px}
+.about-brand p{margin-top:4px;font-variant-numeric:tabular-nums}
+#closeAbout{margin:-10px -10px 0 auto;align-self:flex-start;border-radius:0}
+#aboutDialog dl{display:grid;grid-template-columns:78px minmax(0,1fr);gap:12px 10px;margin-top:18px;padding-top:16px;border-top:1px solid var(--edge)}
+#aboutDialog dt{font-size:13px;line-height:21px}
+#aboutDialog dd{font:inherit;overflow-wrap:anywhere}
+#aboutDialog a{color:var(--accent);text-decoration:none}
+#aboutDialog a span{display:inline-flex;align-items:center;vertical-align:bottom;gap:4px}
+#aboutDialog a .glyph,#gpuGuide .glyph{width:15px;height:15px}
+#gpuMessage{background:#fff2eb;color:var(--warning);border-top:1px solid #eeb9a4;padding:14px var(--inset) 15px;overflow-wrap:anywhere}
+.gpu-heading,.gpu-heading strong{display:flex;align-items:center}
+.gpu-heading{justify-content:space-between;gap:2px 8px;flex-wrap:wrap}
+.gpu-heading strong{font-weight:600;gap:6px}
+#gpuDetail{margin:1px 0 0 23px;color:#744333}
+#gpuGuide{border:none;border-radius:0;background:none;padding:0;height:28px;gap:3px;font-size:13px}
+#gpuGuide[aria-expanded=true] .glyph{transform:rotate(180deg)}
+#gpuSteps{margin:13px 0 0;padding-left:20px;font-size:13px;line-height:1.6;color:var(--ink)}
+#gpuSteps li+li{margin-top:6px}
+#gpuSteps li::marker{color:var(--sub)}
+#gpuMessage[data-kind=error]{background:#fff0ee;color:#ac2823;border-color:#efb5ae}
+#gpuMessage[data-kind=unknown]{background:#f6f6f2;color:var(--ink);border-color:var(--edge)}
+#gpuMessage[data-kind=unknown] strong .glyph{display:none}
+#gpuDetail:empty{display:none}
+
+@media(max-width:760px){
+  :root{--head-height:50px}
+  .head{padding:0 14px}
+  .brand h1{font-size:18px}
+  .brand .logo{width:27px;height:27px}
+  .actions{gap:5px}
+  .actions button{height:32px;padding:0 9px;font-size:12px}
+  .actions .glyph{width:15px;height:15px}
+  aside{position:absolute;right:0;top:var(--head-height);bottom:0;z-index:5;box-shadow:-8px 0 32px #2222}
+  .tabbar{height:42px}.tools{padding:0 8px}.status{font-size:11px}.tools .zoombar{position:static;transform:none}
+}
+@media(max-width:560px){
+  .brand{gap:5px}
+  #gpuNotice{width:33px;padding:0;margin:0}
+  #gpuNotice span,#gpuNotice::before{display:none}
+}
+@media(max-width:440px){
+  .head{padding:0 10px}
+  .actions button{width:34px;padding:0}
+  .actions span{display:none}
+  #aboutDialog{--inset:20px}
+  #aboutDialog dl{grid-template-columns:65px minmax(0,1fr)}
+}
+@media(max-width:360px){
+  .brand h1{font-size:17px}
+  #aboutDialog{--inset:16px;width:calc(100% - 24px)}
+  .about-brand{gap:10px}
+  .about-brand>svg{width:40px;height:40px}
+  .about-brand h2{font-size:20px}
+  #aboutDialog dl{grid-template-columns:60px minmax(0,1fr);font-size:13px}
+}
 @media(max-width:390px){.status b{display:none}.tools{gap:2px}.zoombar #zoom{min-width:43px}.zoombar button{padding:4px 6px}}
 
 #documents{display:flex;align-self:stretch;flex:1;min-width:0;overflow-x:auto;scrollbar-width:thin}
@@ -373,8 +443,19 @@ body.lp-resizing-y,body.lp-resizing-y *{cursor:row-resize!important;user-select:
 .so-hidden :is(.so-line,.so-halo,.so-box){stroke-dasharray:5 4}
 </style></head>
 <body>
-<header class="head"><div class="brand"><svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#242826"/><path d="M6 24Q11 21 15 11Q16 9 17 12L16 23Q17 26 20 21L26 13Q29 10 29 13" stroke="#f3b69e" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg><h1>NibSVG <span>Studio</span></h1></div>
-<div class="actions"><input id="file" type="file" accept=".nibsvg,.svg,image/svg+xml" multiple hidden><button id="open"><i data-icon="folder"></i>打开文件</button><button id="export" class="primary" disabled><i data-icon="download"></i>导出 PNG</button></div></header>
+<header class="head">
+  <div class="brand">
+    <svg class="logo" width="30" height="30" viewBox="0 0 36 36" aria-hidden="true"><g id="studioMark"><rect width="36" height="36" rx="10" fill="#242826"/><path d="M6 24Q11 21 15 11Q16 9 17 12L16 23Q17 26 20 21L26 13Q29 10 29 13" stroke="#f3b69e" stroke-width="2.6" fill="none" stroke-linecap="round"/></g></svg>
+    <h1>NibSVG <span>Studio</span></h1>
+    <button id="about" class="icon" aria-haspopup="dialog" aria-controls="aboutDialog" title="关于 NibSVG Studio" aria-label="关于 NibSVG Studio"><i data-icon="info"></i></button>
+    <button id="gpuNotice" aria-haspopup="dialog" aria-controls="aboutDialog" hidden><i data-icon="warning"></i><span></span></button>
+  </div>
+  <div class="actions">
+    <input id="file" type="file" accept=".nibsvg,.svg,image/svg+xml" multiple hidden>
+    <button id="open" aria-label="打开文件"><i data-icon="folder"></i><span>打开文件</span></button>
+    <button id="export" class="primary" aria-label="导出 PNG" disabled><i data-icon="download"></i><span>导出 PNG</span></button>
+  </div>
+</header>
 <main><section class="workspace">
 <div class="tabbar">
 <div id="documents" role="tablist" aria-label="打开的画稿"></div>
@@ -406,6 +487,33 @@ body.lp-resizing-y,body.lp-resizing-y *{cursor:row-resize!important;user-select:
 <section class="sideblock"><h3>结构</h3><dl><div><dt>路径</dt><dd id="paths">—</dd></div><div><dt>图层组</dt><dd id="groups">—</dd></div><div><dt>渐变</dt><dd id="gradients">—</dd></div><div><dt>中心线笔迹</dt><dd id="pens">—</dd></div><div><dt>填色笔迹</dt><dd id="fills">—</dd></div></dl></section>
 </div></aside></main>
 <div id="floatCard" class="lp-card" role="tooltip" hidden></div>
+<dialog id="aboutDialog" aria-label="关于 NibSVG Studio">
+  <div class="about-body">
+    <div class="about-brand">
+      <svg width="50" height="50" viewBox="0 0 36 36" aria-hidden="true"><use href="#studioMark"/></svg>
+      <div><h2>NibSVG <span>Studio</span></h2><p>v0.1.0</p></div>
+      <button id="closeAbout" class="icon" aria-label="关闭关于浮窗" autofocus><i data-icon="close"></i></button>
+    </div>
+    <dl>
+      <dt>作者</dt><dd>luern0313</dd>
+      <dt>GitHub</dt><dd><a href="https://github.com/luern0313/NibSVG-Studio" target="_blank" rel="noopener noreferrer">luern0313/<wbr><span>NibSVG-Studio<i data-icon="external"></i></span></a></dd>
+      <dt>当前 GPU</dt><dd id="gpuName" aria-live="polite">初始化中…</dd>
+    </dl>
+  </div>
+  <footer id="gpuMessage" hidden>
+    <div class="gpu-heading">
+      <strong><i data-icon="warning"></i><span id="gpuTitle"></span></strong>
+      <button id="gpuGuide" aria-expanded="false" aria-controls="gpuSteps"><span>切换指引</span><i data-icon="chevron"></i></button>
+    </div>
+    <p id="gpuDetail"></p>
+    <ol id="gpuSteps" hidden>
+      <li>打开 Windows <b>设置 → 系统 → 显示 → 图形</b>。</li>
+      <li>找到或添加<b id="gpuBrowser">当前浏览器</b>。</li>
+      <li>在图形首选项中选择<b>高性能</b>，核对独显名称后保存。</li>
+      <li>完全退出并重开浏览器，在 Studio「关于」中核对当前 GPU。</li>
+    </ol>
+  </footer>
+</dialog>
 <dialog id="exportDialog"><form method="dialog"><div class="dialoghead"><h2>导出 PNG</h2><button class="icon" value="cancel" aria-label="关闭导出"><i data-icon="close"></i></button></div>
 <label for="ratio">导出倍率</label><select id="ratio"><option value="1">1×（原尺寸）</option><option value="2">2×</option><option value="4">4×</option></select><p id="outputDims"></p>
 <button type="button" id="save" class="primary"><i data-icon="download"></i>保存 PNG</button></form></dialog>
@@ -3327,7 +3435,12 @@ function createGpuEndpoint(send, inWindow = false) {
         } finally { test.free(); }
         // Rebuild the live documents and sample sheets after a device loss.
         for (const spec of args.restore) addDrawing(spec, false);
-        return;
+        // The preflight adapter can differ from the device wgpu chose for the canvas.
+        // Only plain data can travel back to the window.
+        const info = renderDevice.adapterInfo;
+        if (!info) return null;
+        const {vendor, architecture, device, description, type} = info;
+        return {vendor, architecture, device, description, type};
       }
       case "open": return addDrawing(args, !args.sample);
       case "dashCenters": return getDrawing(args.drawing).drawing.dash_centers(args.indices,
@@ -3537,7 +3650,7 @@ const StudioGpu = (() => {
         try {
           queue = service = await startService(inWindow);
           lost = false;
-          await queue.request("init", init, {priority:"control"});
+          queue.adapterInfo = await queue.request("init", init, {priority:"control"});
           if (service !== queue || lost) throw Error("GPU 设备已丢失");
           enabled = true;
           ++generation;
@@ -3672,6 +3785,7 @@ const StudioGpu = (() => {
     bindingPreview:(scene,address,w,h) => swatch(scene,w,h,{address}),
     resourcePreview:(scene,resource,w,h) => swatch(scene,w,h,{resource}),
     get enabled(){return enabled;}, get previewVersion(){return enabled ? generation : 0;},
+    get adapterInfo(){return enabled && !lost ? service.adapterInfo : null;},
     get preference(){return "gpu";}, get lost(){return lost;},
     get prefetchEnabled(){return enabled && !lost && !service.inWindow;},
     disable(){enabled=false; ++generation;}};
@@ -6661,9 +6775,118 @@ const StudioWorkspace=(()=>{
   return {load,save};
 })();
 </script><script>"use strict";
+
+// Standard fields may be redacted. Gen 12 LP, RDNA and the Arc brand span
+// multiple GPU types, so a vendor or a shared architecture alone isn't enough.
+function studioGpuKind({type, vendor, architecture, device, description = ""}) {
+  const reported = type?.toLowerCase();
+  if (reported === "integrated gpu") return "integrated";
+  if (reported === "discrete gpu") return "discrete";
+
+  // Both integrated GPUs and the discrete DG1 (0x4908) use "Iris Xe Graphics".
+  if (vendor === "intel") {
+    if (/^0x(?:46|4c|9a|a7|7d|64)[0-9a-f]{2}$/i.test(device)) return "integrated";
+    if (/^0x(?:49|4f|56|e2)[0-9a-f]{2}$/i.test(device)) return "discrete";
+  }
+
+  const model = description.replace(/\((?:R|TM)\)|[®™]/gi, "").replace(/\s+/g, " ");
+  if (/\bIntel (?:Iris Xe MAX|Arc (?:A\d{3}M?|B5[78]0))\b/i.test(model)) return "discrete";
+  if (/\bIntel (?:U?HD Graphics|Iris (?:Plus|Pro)|Arc (?:1[34]0[TV]|B3[79]0))\b/i.test(model)) return "integrated";
+  if (/\bRadeon (?:(?:610|660|680|740|760|780|840|860|880|890)M|(?:RX )?Vega (?:3|6|7|8|10|11))\b/i.test(model)) return "integrated";
+  if (/\b(?:GeForce|Quadro|NVIDIA RTX|Radeon RX \d{3,4})/i.test(model)) return "discrete";
+
+  // Chromium's WebGPU architecture groups: dawn/src/dawn/gpu_info.json.
+  if (vendor === "intel") {
+    if (/^(gen-(7|8|9|11)|xe-(2|3)?lpg|xe-3lpgxs)$/.test(architecture)) return "integrated";
+    if (architecture === "gen-12hp" || architecture === "xe-2hpg") return "discrete";
+  }
+  if (vendor === "nvidia" && /^(turing|lovelace|blackwell)$/.test(architecture)) return "discrete";
+  return "unknown";
+}
+
+function createAboutDialog($) {
+  const dialog = $("aboutDialog"), notice = $("gpuNotice"), footer = $("gpuMessage");
+  const guide = $("gpuGuide"), steps = $("gpuSteps");
+  const windows = navigator.userAgentData?.platform === "Windows" || /Windows NT/.test(navigator.userAgent);
+  if (windows) {
+    const brands = navigator.userAgentData?.brands?.map(item => item.brand);
+    const edge = brands ? brands.includes("Microsoft Edge") : /Edg\//.test(navigator.userAgent);
+    const chrome = brands ? brands.includes("Google Chrome") : /Chrome\//.test(navigator.userAgent);
+    if (edge) $("gpuBrowser").textContent = " Microsoft Edge（msedge.exe）";
+    else if (chrome) $("gpuBrowser").textContent = " Google Chrome（chrome.exe）";
+  }
+
+  function expand(open) {
+    steps.hidden = !open;
+    guide.setAttribute("aria-expanded", String(open));
+    guide.querySelector("span").textContent = open ? "收起步骤" : "切换指引";
+  }
+  function show(withGuide) {
+    expand(withGuide && !guide.hidden);
+    dialog.showModal();
+    dialog.scrollTop = 0;
+  }
+  $("about").onclick = () => show(false);
+  notice.onclick = () => show(true);
+  guide.onclick = () => expand(steps.hidden);
+  $("closeAbout").onclick = () => dialog.close();
+  // A drag across the body and footer also targets the dialog on click.
+  function onBackdrop(event) {
+    if (event.target !== dialog) return false;
+    const {left, right, top, bottom} = dialog.getBoundingClientRect();
+    return event.clientX < left || event.clientX >= right || event.clientY < top || event.clientY >= bottom;
+  }
+  let backdropPointer = null;
+  dialog.onpointerdown = event => {
+    backdropPointer = event.button === 0 && onBackdrop(event) ? event.pointerId : null;
+  };
+  dialog.onpointercancel = () => { backdropPointer = null; };
+  dialog.onpointerup = event => {
+    if (event.pointerId !== backdropPointer) return;
+    backdropPointer = null;
+    if (onBackdrop(event)) dialog.close();
+  };
+
+  function update(name, kind, detail = "") {
+    const warning = kind === "integrated", error = kind === "error";
+    const title = warning ? "正在使用集显" : error ? "GPU 不可用" : "无法判断显卡类型";
+    $("gpuName").textContent = name;
+    notice.hidden = !warning && !error;
+    if (!notice.hidden) {
+      notice.dataset.kind = kind;
+      notice.querySelector("span").textContent = title;
+      notice.title = title + "，" + (warning && windows ? "查看独显设置步骤" : "查看详情");
+      notice.setAttribute("aria-label", notice.title);
+    }
+    footer.hidden = !warning && !error && kind !== "unknown";
+    guide.hidden = footer.hidden || error || !windows;
+    expand(false);
+    if (footer.hidden) return;
+    footer.dataset.kind = kind;
+    $("gpuTitle").textContent = title;
+    $("gpuDetail").textContent = detail;
+  }
+
+  return {
+    ready(info) {
+      const {description = "", vendor = "", architecture = "", device = "", type} = info || {};
+      const brand = ({intel:"Intel", amd:"AMD", nvidia:"NVIDIA", apple:"Apple"})[vendor] || vendor;
+      const label = description.trim() || [brand, architecture, device].filter(Boolean).join(" · ");
+      const kind = studioGpuKind({description, vendor, architecture, device, type});
+      const detail = kind === "integrated" ? "预览和导出大图时可能较慢。" : "";
+      update(label || "浏览器未提供型号", kind, detail);
+    },
+    recovering() { update("正在恢复…", "pending"); },
+    failed(reason) { update("不可用", "error", reason); }
+  };
+}
+</script><script>"use strict";
 (() => {
   const $=id=>document.getElementById(id);
   const icons={
+    info:"M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M12 11v5 M12 7.5v.2",
+    warning:"M10.4 4a1.85 1.85 0 0 1 3.2 0l8.2 14.2a1.85 1.85 0 0 1-1.6 2.8H3.8a1.85 1.85 0 0 1-1.6-2.8Z M12 9v4 M12 16.7v.1",
+    external:"M6 18 18 6 M6 6h12v12",chevron:"M6 9l6 6 6-6",
     restore:"M4 10a8 8 0 1 1 2 8 M4 4v6h6",folder:"M3 7V5h6l3 3h8v3 M2 10h20l-3 10H4Z",download:"M12 3v12m-4-4 4 4 4-4 M4 16v4h16v-4",
     file:"M6 2h8l5 5v15H6Z M14 2v6h5",sidebar:"M3 4h18v16H3Z M15 4v16",close:"M6 6l12 12M18 6 6 18",
     minus:"M5 12h14",plus:"M5 12h14M12 5v14",fit:"M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5",
@@ -6676,6 +6899,7 @@ const StudioWorkspace=(()=>{
     return '<svg class="glyph" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[name]+'"/></svg>';
   }
   for(const i of document.querySelectorAll("[data-icon]"))i.outerHTML=glyph(i.dataset.icon);
+  const about=createAboutDialog($);
   const stage=$("stage"),nav=$("nav"),tabList=$("documents");
   let mini=$("mini"),backendRevision=0,recovering=false,mayRecoverDevice=true;
   const aside=$("aside"),splitter=$("sidebarResize");
@@ -7249,6 +7473,7 @@ const StudioWorkspace=(()=>{
   let dragCount=0;
   for(const type of ["dragenter","dragover","dragleave","drop"])window.addEventListener(type,e=>{
     if(!e.dataTransfer.types.includes("Files"))return;e.preventDefault();
+    if($("aboutDialog").open)return;
     if(type==="dragenter"){dragCount++;$("drop").hidden=false}
     if(type==="dragleave"&&--dragCount<=0){dragCount=0;$("drop").hidden=true}
     if(type==="drop"){
@@ -7373,7 +7598,7 @@ const StudioWorkspace=(()=>{
     camera.fitMode=false;queue();
   };
   window.addEventListener("keydown",e=>{
-    if($("exportDialog").open||["INPUT","SELECT","TEXTAREA"].includes(e.target.tagName))return;
+    if($("aboutDialog").open||$("exportDialog").open||["INPUT","SELECT","TEXTAREA"].includes(e.target.tagName))return;
     if(e.key==="Alt")canvasTools.altChanged(true);
     if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="o"){e.preventDefault();pickDrawings();return}
     if(!activeTab||e.ctrlKey||e.metaKey||e.altKey)return;
@@ -7443,11 +7668,12 @@ const StudioWorkspace=(()=>{
     $("export").disabled=!activeTab||!StudioGpu.enabled;
     $("panTool").disabled=$("selectTool").disabled=$("export").disabled;
     if(reason){
+      about.failed(reason);
       canvasTools.cancel();canvasTools.render();
       $("motion").hidden=true;
       $("status").textContent="GPU 不可用";
       message("GPU 不可用，"+reason);
-    }
+    }else about.ready(StudioGpu.adapterInfo);
   }
   async function refreshBackend(){
     if(!activeTab)return;
@@ -7484,7 +7710,7 @@ const StudioWorkspace=(()=>{
     if(recovering)return;
     recovering=true;
     try{
-      const lost=StudioGpu.lost;StudioGpu.disable();
+      const lost=StudioGpu.lost;StudioGpu.disable();about.recovering();
       preview?.cancelRefinement();layers.thumbnails?.disconnect();brushes.setPaused(true);
       $("status").textContent="正在恢复渲染器…";$("export").disabled=true;
       if(lost&&mayRecoverDevice){mayRecoverDevice=false;await chooseRenderer(StudioGpu.preference,false);return;}

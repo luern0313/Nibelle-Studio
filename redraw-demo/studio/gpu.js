@@ -125,7 +125,7 @@ const StudioGpu = (() => {
         try {
           queue = service = await startService(inWindow);
           lost = false;
-          await queue.request("init", init, {priority:"control"});
+          queue.adapterInfo = await queue.request("init", init, {priority:"control"});
           if (service !== queue || lost) throw Error("GPU 设备已丢失");
           enabled = true;
           ++generation;
@@ -260,6 +260,7 @@ const StudioGpu = (() => {
     bindingPreview:(scene,address,w,h) => swatch(scene,w,h,{address}),
     resourcePreview:(scene,resource,w,h) => swatch(scene,w,h,{resource}),
     get enabled(){return enabled;}, get previewVersion(){return enabled ? generation : 0;},
+    get adapterInfo(){return enabled && !lost ? service.adapterInfo : null;},
     get preference(){return "gpu";}, get lost(){return lost;},
     get prefetchEnabled(){return enabled && !lost && !service.inWindow;},
     disable(){enabled=false; ++generation;}};

@@ -1,4 +1,5 @@
 """Bundle the offline Studio from its source files."""
+import json
 from pathlib import Path
 from base64 import b64encode
 from html import escape
@@ -14,6 +15,8 @@ ENGINE = ROOT.parent / "renderer"
 
 def build():
     page = (UI/"shell.html").read_text(encoding="utf-8")
+    package = json.loads((ROOT/"package.json").read_text(encoding="utf-8"))
+    page = page.replace("__STUDIO_VERSION__", escape(package["version"]))
     engine = (UI/"scene-model.js").read_text(encoding="utf-8")
     notices=(ENGINE/"gpu/THIRD-PARTY.txt").read_text(encoding="utf-8")
     page=page.replace("</body>",'<template id="thirdPartyNotices">'+escape(notices)+"</template></body>")
@@ -34,7 +37,7 @@ def build():
         "CANVAS_TOOLS": (CANVAS, ("geometry.js", "stroke-hit.js", "hit-test.js", "overlay.js", "tools.js")),
     }.items():
         page = page.replace("/*__" + marker + "__*/", "\n".join((folder / f).read_text(encoding="utf-8") for f in files))
-    for label, path in [("STYLE",UI/"studio.css"),
+    for label, path in [("STYLE",UI/"studio.css"),("ABOUT",UI/"about.js"),
                         ("LAYER_MODEL",UI/"layer-model.js"),("LAYER_STACK",UI/"layer-stack.js"),("LAYER_THUMBNAILS",UI/"layer-thumbnails.js"),("LAYERS",UI/"layers.js"),("WORKSPACE",UI/"workspace-storage.js"),("APP",UI/"app.js")]:
         page=page.replace("/*__"+label+"__*/",path.read_text(encoding="utf-8"))
     output=ROOT/"studio.html"

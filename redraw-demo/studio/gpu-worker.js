@@ -111,7 +111,12 @@ function createGpuEndpoint(send, inWindow = false) {
         } finally { test.free(); }
         // Rebuild the live documents and sample sheets after a device loss.
         for (const spec of args.restore) addDrawing(spec, false);
-        return;
+        // The preflight adapter can differ from the device wgpu chose for the canvas.
+        // Only plain data can travel back to the window.
+        const info = renderDevice.adapterInfo;
+        if (!info) return null;
+        const {vendor, architecture, device, description, type} = info;
+        return {vendor, architecture, device, description, type};
       }
       case "open": return addDrawing(args, !args.sample);
       case "dashCenters": return getDrawing(args.drawing).drawing.dash_centers(args.indices,

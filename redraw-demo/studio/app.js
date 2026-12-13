@@ -2,6 +2,9 @@
 (() => {
   const $=id=>document.getElementById(id);
   const icons={
+    info:"M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M12 11v5 M12 7.5v.2",
+    warning:"M10.4 4a1.85 1.85 0 0 1 3.2 0l8.2 14.2a1.85 1.85 0 0 1-1.6 2.8H3.8a1.85 1.85 0 0 1-1.6-2.8Z M12 9v4 M12 16.7v.1",
+    external:"M6 18 18 6 M6 6h12v12",chevron:"M6 9l6 6 6-6",
     restore:"M4 10a8 8 0 1 1 2 8 M4 4v6h6",folder:"M3 7V5h6l3 3h8v3 M2 10h20l-3 10H4Z",download:"M12 3v12m-4-4 4 4 4-4 M4 16v4h16v-4",
     file:"M6 2h8l5 5v15H6Z M14 2v6h5",sidebar:"M3 4h18v16H3Z M15 4v16",close:"M6 6l12 12M18 6 6 18",
     minus:"M5 12h14",plus:"M5 12h14M12 5v14",fit:"M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5",
@@ -14,6 +17,7 @@
     return '<svg class="glyph" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[name]+'"/></svg>';
   }
   for(const i of document.querySelectorAll("[data-icon]"))i.outerHTML=glyph(i.dataset.icon);
+  const about=createAboutDialog($);
   const stage=$("stage"),nav=$("nav"),tabList=$("documents");
   let mini=$("mini"),backendRevision=0,recovering=false,mayRecoverDevice=true;
   const aside=$("aside"),splitter=$("sidebarResize");
@@ -587,6 +591,7 @@
   let dragCount=0;
   for(const type of ["dragenter","dragover","dragleave","drop"])window.addEventListener(type,e=>{
     if(!e.dataTransfer.types.includes("Files"))return;e.preventDefault();
+    if($("aboutDialog").open)return;
     if(type==="dragenter"){dragCount++;$("drop").hidden=false}
     if(type==="dragleave"&&--dragCount<=0){dragCount=0;$("drop").hidden=true}
     if(type==="drop"){
@@ -711,7 +716,7 @@
     camera.fitMode=false;queue();
   };
   window.addEventListener("keydown",e=>{
-    if($("exportDialog").open||["INPUT","SELECT","TEXTAREA"].includes(e.target.tagName))return;
+    if($("aboutDialog").open||$("exportDialog").open||["INPUT","SELECT","TEXTAREA"].includes(e.target.tagName))return;
     if(e.key==="Alt")canvasTools.altChanged(true);
     if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="o"){e.preventDefault();pickDrawings();return}
     if(!activeTab||e.ctrlKey||e.metaKey||e.altKey)return;
@@ -781,11 +786,12 @@
     $("export").disabled=!activeTab||!StudioGpu.enabled;
     $("panTool").disabled=$("selectTool").disabled=$("export").disabled;
     if(reason){
+      about.failed(reason);
       canvasTools.cancel();canvasTools.render();
       $("motion").hidden=true;
       $("status").textContent="GPU 不可用";
       message("GPU 不可用，"+reason);
-    }
+    }else about.ready(StudioGpu.adapterInfo);
   }
   async function refreshBackend(){
     if(!activeTab)return;
@@ -822,7 +828,7 @@
     if(recovering)return;
     recovering=true;
     try{
-      const lost=StudioGpu.lost;StudioGpu.disable();
+      const lost=StudioGpu.lost;StudioGpu.disable();about.recovering();
       preview?.cancelRefinement();layers.thumbnails?.disconnect();brushes.setPaused(true);
       $("status").textContent="正在恢复渲染器…";$("export").disabled=true;
       if(lost&&mayRecoverDevice){mayRecoverDevice=false;await chooseRenderer(StudioGpu.preference,false);return;}
