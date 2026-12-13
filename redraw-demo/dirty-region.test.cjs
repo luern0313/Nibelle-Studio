@@ -55,8 +55,8 @@ test("layer edits keep the last committed pixels moving until the newest overvie
 test("regional painting matches an independent composition through blur, masks, transforms and batched layer edits",async()=>{
   const browser=await chromium.launch(launchOptions());
   try{
-    // Leave room for the 46 CSS px tool rail to preserve the fixture's original GPU sample positions.
-    const page=await browser.newPage({viewport:{width:1166,height:780},deviceScaleFactor:1.25});
+    // Preserve the original 970 × 754 GPU sample grid with the 46 px rail and 56 px header.
+    const page=await browser.newPage({viewport:{width:1166,height:762},deviceScaleFactor:1.25});
     const support=require("./tests/gpu-view.cjs");await support.installGPUReadback(page);
     await page.goto(pathToFileURL(path.join(__dirname,"studio.html")).href);
     const ready=()=>page.waitForFunction(()=>document.querySelector("#view")?.dataset.quality==="exact");
