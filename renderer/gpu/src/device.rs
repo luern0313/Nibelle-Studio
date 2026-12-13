@@ -5,11 +5,44 @@ use std::sync::{Arc, Mutex};
 use wgpu::{self as w, util::DeviceExt};
 
 const COLOR: w::TextureFormat = w::TextureFormat::Rgba8Unorm;
-#[derive(Clone)]
-pub struct Image {
+// A snapshot can also be borrowed by an in-flight plan. Destroying one
+// handle must never invalidate another owner of the same texture.
+pub type Image = Arc<Attachment>;
+pub struct Attachment {
     pub texture: w::Texture,
     pub view: w::TextureView,
 }
+
+#[cfg(target_arch = "wasm32")]
+impl Drop for Attachment {
+    fn drop(&mut self) {
+        self.texture.destroy();
+    }
+}
+
+// WebGPU bind groups can outlive their JS buffer wrappers. Keep the actual
+// handles until the last command buffer has been submitted or abandoned.
+#[derive(Default)]
+struct DrawBuffers {
+    #[cfg(target_arch = "wasm32")]
+    handles: Vec<w::Buffer>,
+}
+impl DrawBuffers {
+    fn hold(&mut self, buffer: w::Buffer) -> w::Buffer {
+        #[cfg(target_arch = "wasm32")]
+        self.handles.push(buffer.clone());
+        buffer
+    }
+}
+#[cfg(target_arch = "wasm32")]
+impl Drop for DrawBuffers {
+    fn drop(&mut self) {
+        for buffer in &self.handles {
+            buffer.destroy();
+        }
+    }
+}
+
 pub struct Renderer {
     pub device: w::Device,
     pub queue: w::Queue,
@@ -69,7 +102,7 @@ fn image(device: &w::Device, width: u32, height: u32) -> Image {
         view_formats: &[],
     });
     let view = texture.create_view(&Default::default());
-    Image { texture, view }
+    Arc::new(Attachment { texture, view })
 }
 fn bind_buffers(
     device: &w::Device,
@@ -309,17 +342,18 @@ impl Renderer {
         *self.failure.lock().unwrap() = Some(message.clone());
         message
     }
-    fn buffer(&self, data: &[u8]) -> Result<w::Buffer> {
+    fn buffer(&self, data: &[u8], buffers: &mut DrawBuffers) -> Result<w::Buffer> {
         if data.len() as u64 > self.device.limits().max_storage_buffer_binding_size as u64 {
             return Err("绘制批次超出设备的缓冲区上限".into());
         }
-        Ok(self
-            .device
-            .create_buffer_init(&w::util::BufferInitDescriptor {
-                label: None,
-                contents: if data.is_empty() { &[0; 4] } else { data },
-                usage: w::BufferUsages::STORAGE,
-            }))
+        Ok(buffers.hold(
+            self.device
+                .create_buffer_init(&w::util::BufferInitDescriptor {
+                    label: None,
+                    contents: if data.is_empty() { &[0; 4] } else { data },
+                    usage: w::BufferUsages::STORAGE,
+                }),
+        ))
     }
     pub fn draw(&self, plan: &Plan, output: usize) -> Result<Image> {
         crate::render_pacer::immediate(self.draw_paced(
@@ -345,13 +379,14 @@ impl Renderer {
         {
             return Err("工作纹理超出设备上限".into());
         }
+        let mut buffers = DrawBuffers::default();
         let mut enc = self.device.create_command_encoder(&Default::default());
         let global = bind_buffers(
             &self.device,
             &self.globals,
             &[
-                &self.buffer(bytemuck::cast_slice(&plan.commands))?,
-                &self.buffer(bytemuck::cast_slice(&plan.words))?,
+                &self.buffer(bytemuck::cast_slice(&plan.commands), &mut buffers)?,
+                &self.buffer(bytemuck::cast_slice(&plan.words), &mut buffers)?,
             ],
         );
         let mut render_cache = self.custom_paint.borrow_mut();
@@ -388,14 +423,14 @@ impl Renderer {
             if size > self.device.limits().max_storage_buffer_binding_size as u64 {
                 return Err("笔刷采样区超出设备上限".into());
             }
-            let result = self.device.create_buffer(&w::BufferDescriptor {
+            let result = buffers.hold(self.device.create_buffer(&w::BufferDescriptor {
                 label: Some("NibSVG coverage"),
                 size,
                 mapped_at_creation: false,
                 usage: w::BufferUsages::STORAGE,
-            });
+            }));
             let inputs = [&p.brushes, &p.segments, &p.tasks, &p.refs]
-                .map(|v| self.buffer(bytemuck::cast_slice(v)));
+                .map(|v| self.buffer(bytemuck::cast_slice(v), &mut buffers));
             let [b, s, t, r] = inputs;
             let brush = if let Some(code) = &p.shader {
                 brush_cache
@@ -644,12 +679,13 @@ impl Renderer {
         drop(plan);
         let stride =
             (width * 4).div_ceil(w::COPY_BYTES_PER_ROW_ALIGNMENT) * w::COPY_BYTES_PER_ROW_ALIGNMENT;
-        let buffer = self.device.create_buffer(&w::BufferDescriptor {
+        let mut readback = DrawBuffers::default();
+        let buffer = readback.hold(self.device.create_buffer(&w::BufferDescriptor {
             label: Some("NibSVG final readback"),
             size: stride as u64 * height as u64,
             mapped_at_creation: false,
             usage: w::BufferUsages::COPY_DST | w::BufferUsages::MAP_READ,
-        });
+        }));
         let mut encoder = self.device.create_command_encoder(&Default::default());
         encoder.copy_texture_to_buffer(
             img.texture.as_image_copy(),
