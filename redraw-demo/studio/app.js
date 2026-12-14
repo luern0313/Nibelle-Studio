@@ -2,6 +2,10 @@
 (() => {
   const $=id=>document.getElementById(id);
   const icons={
+    play:"M6 4L20 12 6 20Z",pause:"M8 5v14M16 5v14",
+    camera:"M8 4H5Q3 4 3 6V9 M16 4H19Q21 4 21 6V9 M21 15V18Q21 20 19 20H16 M8 20H5Q3 20 3 18V15 M16 12A4 4 0 1 1 8 12A4 4 0 1 1 16 12Z",
+    fullscreen:"M9 4H4v5 M15 4h5v5 M20 15v5h-5 M9 20H4v-5",
+    shrink:"M4 9h5V4 M15 4v5h5 M20 15h-5v5 M9 20v-5H4",
     info:"M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M12 11v5 M12 7.5v.2",
     warning:"M10.4 4a1.85 1.85 0 0 1 3.2 0l8.2 14.2a1.85 1.85 0 0 1-1.6 2.8H3.8a1.85 1.85 0 0 1-1.6-2.8Z M12 9v4 M12 16.7v.1",
     external:"M6 18 18 6 M6 6h12v12",chevron:"M6 9l6 6 6-6",
@@ -45,6 +49,23 @@
     reveal:item=>{showPanel("layers");layers.reveal(item);}
   });
   const dpr=()=>window.devicePixelRatio||1;
+  const playback=new PlaybackView($("playback"),()=>{
+    preview?.setCovered(document.hidden);
+    canvasTools.prepareDashes();
+    syncInteraction();
+    queue();
+  },error=>{
+    if(StudioGpu.lost)recoverRenderer(error);
+    else message("绘制演示未能播放，"+StudioGpu.message(error));
+  });
+  $("playDrawing").onclick=()=>{
+    if(!activeTab||!StudioGpu.enabled)return;
+    cancelInputs();
+    canvasTools.cancelPreparation();
+    preview.setCovered(true);
+    playback.open(activeTab.scene);
+    syncInteraction();
+  };
   const sizeString=n=>n>=1048576?(n/1048576).toFixed(2)+" MB":(n/1024).toFixed(1)+" KB";
   function message(text){
     $("toast").textContent=text;$("toast").hidden=false;clearTimeout(toastTimer);
@@ -192,7 +213,7 @@
     return [start,Math.max(0,Math.min(offset+length-start,viewport+2*gutter+16))];
   }
   function draw(){
-    frameId=0;if(!activeTab||!StudioGpu.enabled)return;
+    frameId=0;if(!activeTab||!StudioGpu.enabled||playback.active)return;
     const {scene,camera:{zoom,panX,panY}}=activeTab;
     const w=stage.clientWidth,h=stage.clientHeight,k=dpr(),camera=physicalCamera(w,h,k);
     const [left,paperWidth]=paperExtent(panX,scene.width*zoom,w);
@@ -323,7 +344,7 @@
     const ready=Boolean(activeTab)&&StudioGpu.enabled;
     $("emptyState").hidden=ready;
     $("paper").hidden=!ready;
-    for(const id of ["openReference","export","info","minus","plus","zoom","fit","grid","panTool","selectTool"])$(id).disabled=!ready;
+    for(const id of ["openReference","export","playDrawing","info","minus","plus","zoom","fit","grid","panTool","selectTool"])$(id).disabled=!ready;
     $("status").textContent=ready?"正在渲染…":"请打开文件";
     if(!ready)$("zoom").textContent="—";
     updateReloadButton();
@@ -346,6 +367,7 @@
     return true;
   }
   function mountTab(tab,probe){
+    playback.close();
     if(exportSession&&exportSession.scene!==tab?.scene&&exportDialog.open)exportDialog.close();
     finishSidebarResize();
     showMask(null);
@@ -492,7 +514,7 @@
       if(file.name!==tab.name)throw Error("请选择当前画稿 "+tab.name);
       const {scene,record,probe}=await readDrawing(file,handle);
       if(!tabs.includes(tab)){releaseProbe(probe);StudioGpu.release(scene);return}
-      if(activeTab===tab){preview.dispose();preview=null;}
+      if(activeTab===tab){playback.close();preview.dispose();preview=null;}
       releaseTabRendering(tab);Object.assign(tab,record,{scene,probe,probeState:LayerStack.forScene(scene).renderState(),panelState:{}});
       tab.button.title=scene.title?scene.title:tab.name;
       if(activeTab===tab)mountTab(tab,probe);
@@ -591,7 +613,7 @@
   let dragCount=0;
   for(const type of ["dragenter","dragover","dragleave","drop"])window.addEventListener(type,e=>{
     if(!e.dataTransfer.types.includes("Files"))return;e.preventDefault();
-    if($("aboutDialog").open)return;
+    if($("aboutDialog").open||playback.active)return;
     if(type==="dragenter"){dragCount++;$("drop").hidden=false}
     if(type==="dragleave"&&--dragCount<=0){dragCount=0;$("drop").hidden=true}
     if(type==="drop"){
@@ -695,14 +717,15 @@
   function syncInteraction(){
     const dragging=canvasTools.dragging||Boolean(sidebarDrag);
     preview?.setDragging(dragging);
-    const busy=dragging||Boolean(wheelPause)||recovering;
+    const busy=dragging||Boolean(wheelPause)||recovering||playback.active;
     layers.thumbnails?.setPaused(busy);brushes.setPaused(busy);
   }
   function cancelInputs(){canvasTools.cancel();hideReference();layers.cancelInteraction();finishSidebarResize();}
   window.addEventListener("blur",cancelInputs);
   document.addEventListener("visibilitychange",()=>{
     if(document.hidden)cancelInputs();
-    preview?.setCovered(Boolean(maskView)||heldReference!==null||document.hidden);
+    if(document.hidden&&playback.active)playback.player.play(false);
+    preview?.setCovered(Boolean(maskView)||heldReference!==null||document.hidden||playback.active);
     queue();
     layers.syncThumbnails();brushes.refresh();
   });
@@ -716,7 +739,7 @@
     camera.fitMode=false;queue();
   };
   window.addEventListener("keydown",e=>{
-    if($("aboutDialog").open||$("exportDialog").open||["INPUT","SELECT","TEXTAREA"].includes(e.target.tagName))return;
+    if(playback.active||$("aboutDialog").open||$("exportDialog").open||["INPUT","SELECT","TEXTAREA"].includes(e.target.tagName))return;
     if(e.key==="Alt")canvasTools.altChanged(true);
     if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="o"){e.preventDefault();pickDrawings();return}
     if(!activeTab||e.ctrlKey||e.metaKey||e.altKey)return;
@@ -784,7 +807,7 @@
   window.addEventListener("resize",resize);
   function syncRendererControls(reason=""){
     $("export").disabled=!activeTab||!StudioGpu.enabled;
-    $("panTool").disabled=$("selectTool").disabled=$("export").disabled;
+    $("playDrawing").disabled=$("panTool").disabled=$("selectTool").disabled=$("export").disabled;
     if(reason){
       about.failed(reason);
       canvasTools.cancel();canvasTools.render();
@@ -829,6 +852,7 @@
     recovering=true;
     try{
       const lost=StudioGpu.lost;StudioGpu.disable();about.recovering();
+      playback.close();$("playDrawing").disabled=true;
       preview?.cancelRefinement();layers.thumbnails?.disconnect();brushes.setPaused(true);
       $("status").textContent="正在恢复渲染器…";$("export").disabled=true;
       if(lost&&mayRecoverDevice){mayRecoverDevice=false;await chooseRenderer(StudioGpu.preference,false);return;}

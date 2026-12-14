@@ -2,6 +2,7 @@
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NibSVG Studio（画布）</title><style>/*__STYLE__*/
 /*__PANEL_STYLE__*/
 /*__BRUSH_STYLE__*/
+/*__PLAYBACK_STYLE__*/
 /*__CANVAS_STYLE__*/</style></head>
 <body>
 <header class="head">
@@ -37,6 +38,7 @@
 <input id="reloadFile" type="file" accept=".nibsvg,.svg,image/svg+xml" hidden>
 <button id="openReference" type="button" disabled>打开原图</button>
 <button id="compareReference" type="button" aria-controls="referenceView" aria-pressed="false" title="请先打开原图" disabled>对比原图</button>
+<button id="playDrawing" type="button" aria-label="绘制演示" title="绘制演示" aria-haspopup="dialog" aria-controls="playback" disabled><i data-icon="play"></i><span>绘制演示</span></button>
 <button class="icon" id="reloadDrawing" type="button" title="重新加载当前画稿" aria-label="重新加载当前画稿" disabled><i data-icon="refresh"></i></button>
 <button class="icon" id="grid" aria-label="透明底纹" aria-pressed="true" title="透明底纹"><i data-icon="checker"></i></button>
 </div></div></section>
@@ -78,5 +80,32 @@
 <dialog id="exportDialog"><form method="dialog"><div class="dialoghead"><h2>导出 PNG</h2><button class="icon" value="cancel" aria-label="关闭导出"><i data-icon="close"></i></button></div>
 <label for="ratio">导出倍率</label><select id="ratio"><option value="1">1×（原尺寸）</option><option value="2">2×</option><option value="4">4×</option></select><p id="outputDims"></p>
 <button type="button" id="save" class="primary"><i data-icon="download"></i>保存 PNG</button></form></dialog>
+<dialog id="playback" aria-label="绘制演示">
+  <div class="pb-stage">
+    <div class="pb-paper"><canvas aria-label="绘制过程"></canvas><div class="pb-tip" hidden></div></div>
+    <span class="pb-loading" role="status">正在准备…</span>
+  </div>
+  <div class="pb-bar" role="group" aria-label="播放控制">
+    <button class="icon" data-pb="restart" aria-label="重新播放" title="重新播放"><i data-icon="restore"></i></button>
+    <button class="icon" data-pb="toggle" autofocus><i data-icon="play"></i><i data-icon="pause"></i></button>
+    <input type="range" aria-label="绘制进度" min="0" max="1" step="any" value="0">
+    <span class="pb-time"></span>
+    <button data-pb="speed" aria-expanded="false" aria-controls="playbackSettings">速度<i data-icon="chevron"></i></button>
+    <div id="playbackSettings" hidden>
+      <div class="pb-rates" role="group" aria-label="播放速度">
+        <button data-rate="1">1×</button><button data-rate="2">2×</button>
+        <button data-rate="5">5×</button><button data-rate="10">10×</button>
+      </div>
+      <div class="pb-duration"><label for="playbackLength">总时长</label>
+        <input id="playbackLength" type="text" inputmode="text" title="分:秒，或直接输入秒数" autocomplete="off">
+      </div>
+      <label class="pb-emphasis"><input type="checkbox" checked>突出主要笔迹</label>
+    </div>
+    <button class="icon" data-pb="camera" aria-label="自动运镜" title="自动运镜" aria-pressed="true"><i data-icon="camera"></i></button>
+    <button class="icon" data-pb="full" aria-label="全屏" title="全屏 (F)"><i data-icon="fullscreen"></i><i data-icon="shrink"></i></button>
+    <button class="icon" data-pb="exit" aria-label="退出演示" title="退出演示 (Esc)"><i data-icon="close"></i></button>
+  </div>
+</dialog>
+<script>/*__PLAYBACK__*/</script>
 <script id="rendererSource">/*__RENDERER__*/</script><script>/*__CAMERA__*/</script><script>/*__LAYER_MODEL__*/</script><script>/*__LAYER_STACK__*/</script><script type="application/octet-stream" id="gpuWasm">__GPU_WASM__</script><script type="text/plain" id="gpuWorkerSource">/*__GPU_BINDINGS__*/
 /*__GPU_WORKER__*/</script><script>/*__GPU_STUDIO__*/</script><script>/*__LAYER_THUMBNAILS__*/</script><script>/*__PANEL_SCRIPT__*/</script><script>/*__BRUSH_PANEL__*/</script><script>/*__LAYERS__*/</script><script>/*__CANVAS_TOOLS__*/</script><script>/*__WORKSPACE__*/</script><script>/*__ABOUT__*/</script><script>/*__APP__*/</script></body></html>

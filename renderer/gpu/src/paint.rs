@@ -1,5 +1,6 @@
 use crate::geometry::*;
 use crate::plan::*;
+use crate::playback::{Frame, Reveal};
 use crate::render_pacer::{immediate, RenderPacer};
 use crate::scene::{CoverageKind, Node};
 use crate::{Scene, ViewState};
@@ -114,18 +115,31 @@ enum Dependency {
     Backdrop,
     Named(usize),
 }
+pub(crate) struct Layers {
+    hidden: HashSet<usize>,
+    shown: HashSet<usize>,
+    order: HashMap<usize, Vec<usize>>,
+    pub bypass: HashSet<String>,
+    pub explicit_hidden: HashSet<usize>,
+    explicit_visible: HashSet<usize>,
+}
+impl Layers {
+    pub fn visible(&self, i: usize, n: &Node) -> bool {
+        self.shown.contains(&i) || n.visible() && !self.hidden.contains(&i)
+    }
+    pub fn children<'a>(&'a self, i: usize, n: &'a Node) -> &'a [usize] {
+        self.order.get(&i).unwrap_or(&n.painted)
+    }
+}
 struct Painter<'a> {
     pacer: &'a mut RenderPacer,
     scene: &'a Scene,
     plan: Plan,
-    hidden: HashSet<usize>,
-    shown: HashSet<usize>,
-    order: HashMap<usize, Vec<usize>>,
+    layers: &'a Layers,
+    frame: Option<Frame<'a>>,
     solids: HashMap<String, usize>,
     simple: bool,
     bypass: HashSet<String>,
-    explicit_hidden: HashSet<usize>,
-    explicit_visible: HashSet<usize>,
     dependency: Dependency,
     input_cache: HashMap<(usize, [u64; 6], u32, u32), usize>,
     reading: HashSet<usize>,
@@ -180,11 +194,25 @@ impl Scene {
         state: &ViewState,
         pacer: &mut RenderPacer,
     ) -> Result<Plan> {
-        let order = self.view_order(state)?;
+        let layers = self.resolve_layers(state)?;
+        self.plan_view(width, height, viewport, state, &layers, None, pacer)
+            .await
+    }
+    pub(crate) async fn plan_view(
+        &self,
+        width: u32,
+        height: u32,
+        viewport: Affine,
+        state: &ViewState,
+        layers: &Layers,
+        frame: Option<Frame<'_>>,
+        pacer: &mut RenderPacer,
+    ) -> Result<Plan> {
+        let order = &layers.order;
         let padding = if order.is_empty() {
             self.shaders.halo
         } else {
-            self.shaders.halo_for_order(self, &order)?
+            self.shaders.halo_for_order(self, order)?
         };
         let halo = (padding * max_scale(viewport)).ceil() as u32;
         if halo > 1024 {
@@ -192,7 +220,7 @@ impl Scene {
         }
         if halo == 0 {
             return self
-                .plan_window(width, height, viewport, state, order, pacer)
+                .plan_window(width, height, viewport, state, layers, frame, pacer)
                 .await;
         }
         let mut plan = self
@@ -201,7 +229,8 @@ impl Scene {
                 height + 2 * halo,
                 shift(halo as f64, halo as f64) * viewport,
                 state,
-                order,
+                layers,
+                frame,
                 pacer,
             )
             .await?;
@@ -233,18 +262,8 @@ impl Scene {
         plan.layers[0].last = usize::MAX;
         Ok(plan)
     }
-    async fn plan_window(
-        &self,
-        width: u32,
-        height: u32,
-        viewport: Affine,
-        state: &ViewState,
-        order: HashMap<usize, Vec<usize>>,
-        pacer: &mut RenderPacer,
-    ) -> Result<Plan> {
-        if width == 0 || height == 0 {
-            return Err("绘制窗口为空".into());
-        }
+    pub(crate) fn resolve_layers(&self, state: &ViewState) -> Result<Layers> {
+        let order = self.view_order(state)?;
         let resolve = |s: &String| self.resolve_view_node(s);
         if state.enable.iter().any(|k| state.bypass.contains(k)) {
             return Err("同一 Shader 使用处不能同时启用和旁路".into());
@@ -254,15 +273,10 @@ impl Scene {
                 return Err(format!("找不到 Shader 使用处 {address}"));
             }
         }
-        let mut p = Painter {
-            pacer,
-            scene: self,
-            plan: Plan::new(width, height),
+        let mut p = Layers {
             hidden: state.hidden.iter().map(resolve).collect::<Result<_>>()?,
             shown: state.visible.iter().map(resolve).collect::<Result<_>>()?,
             order,
-            solids: HashMap::new(),
-            simple: state.thumbnail.is_some() && self.shaders.nodes.is_empty(),
             bypass: state
                 .bypass
                 .iter()
@@ -274,7 +288,6 @@ impl Scene {
                         .map(|b| b.address.clone()),
                 )
                 .collect(),
-            guide: state.guide.clone(),
             explicit_hidden: state
                 .dependency_hidden
                 .iter()
@@ -285,9 +298,6 @@ impl Scene {
                 .iter()
                 .map(resolve)
                 .collect::<Result<_>>()?,
-            dependency: Dependency::View,
-            input_cache: HashMap::new(),
-            reading: HashSet::new(),
         };
         if let Some(address) = &state.thumbnail {
             let mut node = resolve(address)?;
@@ -314,12 +324,41 @@ impl Scene {
                 node = parent;
             }
         }
+        Ok(p)
+    }
+    async fn plan_window(
+        &self,
+        width: u32,
+        height: u32,
+        viewport: Affine,
+        state: &ViewState,
+        layers: &Layers,
+        frame: Option<Frame<'_>>,
+        pacer: &mut RenderPacer,
+    ) -> Result<Plan> {
+        if width == 0 || height == 0 {
+            return Err("绘制窗口为空".into());
+        }
+        let mut p = Painter {
+            pacer,
+            scene: self,
+            plan: Plan::new(width, height),
+            layers,
+            frame,
+            solids: HashMap::new(),
+            simple: state.thumbnail.is_some() && self.shaders.nodes.is_empty(),
+            bypass: layers.bypass.clone(),
+            guide: state.guide.clone(),
+            dependency: Dependency::View,
+            input_cache: HashMap::new(),
+            reading: HashSet::new(),
+        };
         let doc = Rect::new(0., 0., self.width, self.height);
         let clip = p
             .plan
             .path(&doc.to_path(0.01), viewport, false, p.plan.layers[0].rect())?;
         if let Some(coverage) = &state.coverage {
-            let owner = resolve(&coverage.owner)?;
+            let owner = self.resolve_view_node(&coverage.owner)?;
             let n = &self.nodes[owner];
             let resource = match coverage.kind {
                 CoverageKind::ClipPath => n.clip,
@@ -375,6 +414,16 @@ impl Scene {
     }
 }
 impl Painter<'_> {
+    fn playing(&self, intrinsic: bool) -> bool {
+        !intrinsic && matches!(self.dependency, Dependency::View) && self.frame.is_some()
+    }
+    fn reveal(&self, i: usize, intrinsic: bool) -> Option<&Reveal> {
+        if self.playing(intrinsic) {
+            self.frame.as_ref()?.reveal(i)
+        } else {
+            None
+        }
+    }
     fn bindings(&self, i: usize) -> Vec<crate::program::Binding> {
         self.scene
             .shaders
@@ -581,6 +630,7 @@ impl Painter<'_> {
         m: Affine,
         clips: &[Geometry],
         simplified: bool,
+        intrinsic: bool,
     ) -> Result<()> {
         let n = &self.scene.nodes[i];
         let bindings = self.bindings(i);
@@ -591,6 +641,14 @@ impl Painter<'_> {
         let path = n.path.as_ref().unwrap();
         let window = self.plan.layers[target].rect();
         for mode in ["fill", "stroke"] {
+            if mode == "stroke"
+                && matches!(
+                    self.reveal(i, intrinsic),
+                    Some(Reveal::Filled | Reveal::Fill(_))
+                )
+            {
+                continue;
+            }
             if n.s(mode, if mode == "fill" { "black" } else { "none" }) == "none" {
                 continue;
             }
@@ -614,10 +672,15 @@ impl Painter<'_> {
                     )
                     .await?
             } else if let Some(brush) = n.brush.as_ref().filter(|_| !simplified) {
+                let until = match self.reveal(i, intrinsic) {
+                    Some(Reveal::Pen(s)) => Some(*s),
+                    _ => None,
+                };
                 self.plan
                     .brush(
                         target,
                         brush,
+                        until,
                         bindings.iter().find(|b| b.slot == "texture"),
                         m,
                         paint,
@@ -650,6 +713,11 @@ impl Painter<'_> {
                 if let Some((offset, pattern)) = n.dashes()? {
                     stroke = stroke.with_dashes(offset, &pattern);
                 }
+                let stroke_path = match self.reveal(i, intrinsic) {
+                    Some(Reveal::Stroke(path)) => Some(path.clone()),
+                    _ => None,
+                };
+                let path = stroke_path.as_ref().unwrap_or(path);
                 let outline =
                     stroke_paced(path, &stroke, 0.02 / max_scale(m).max(1e-8), self.pacer).await?;
                 self.plan
@@ -679,7 +747,14 @@ impl Painter<'_> {
             draw.paint = paint;
             draw.alpha = alpha;
             draw.transform = inv;
-            self.plan.draw(target, draw, clips);
+            if let Some(Reveal::Fill(mask)) = self.reveal(i, intrinsic) {
+                let mask = mask.clone();
+                let mut cuts = clips.to_vec();
+                cuts.push(self.plan.path(&mask, m, false, window)?);
+                self.plan.draw(target, draw, &cuts);
+            } else {
+                self.plan.draw(target, draw, clips);
+            }
         }
         Ok(())
     }
@@ -695,7 +770,7 @@ impl Painter<'_> {
         let n = &self.scene.nodes[i];
         if n.path.is_some() {
             return self
-                .primitive(i, target, m, clips, self.simple && !intrinsic)
+                .primitive(i, target, m, clips, self.simple && !intrinsic, intrinsic)
                 .await;
         }
         if !matches!(n.tag.as_str(), "g" | "svg") {
@@ -704,9 +779,9 @@ impl Painter<'_> {
         let children = if intrinsic {
             &n.painted
         } else {
-            self.order.get(&i).unwrap_or(&n.painted)
+            self.layers.children(i, n)
         }
-        .clone();
+        .to_vec();
         let isolate = children.iter().any(|&j| {
             self.scene.nodes[j].tag == "adjustmentLayer"
                 && self.visible(j, intrinsic)
@@ -721,21 +796,51 @@ impl Painter<'_> {
         };
         let parent_clips = clips;
         let clips = if isolate { &[][..] } else { clips };
-        let mut children = children.into_iter().peekable();
-        while let Some(j) = children.next() {
-            let paired = children.peek().copied().filter(|next| {
-                self.scene
-                    .shaders
-                    .nodes
-                    .get(next)
-                    .into_iter()
-                    .flatten()
-                    .any(|b| b.source.as_deref().is_some_and(|s| self.scene.ids[s] == j))
-            });
+        let paired_with = |j: usize, next: usize| {
+            self.scene
+                .shaders
+                .nodes
+                .get(&next)
+                .into_iter()
+                .flatten()
+                .any(|b| b.source.as_deref().is_some_and(|s| self.scene.ids[s] == j))
+        };
+        let mut start = 0;
+        let mut complete = children.len();
+        let mut end = children.len();
+        if self.playing(intrinsic) {
+            let frame = self.frame.as_ref().unwrap();
+            complete = frame.completed(&children);
+            end = (complete + 1).min(end);
+            // A legacy backdrop and its consumer must always share a target.
+            if complete > 0
+                && complete < children.len()
+                && paired_with(children[complete - 1], children[complete])
+            {
+                complete -= 1;
+            } else if end < children.len() && paired_with(children[end - 1], children[end]) {
+                end += 1;
+            }
+            start = frame.restore(&mut self.plan, i, target, m, complete);
+        }
+        let mut index = start;
+        while index < end {
+            if index == complete && index > start {
+                self.frame
+                    .as_mut()
+                    .unwrap()
+                    .save(&mut self.plan, i, target, m, complete);
+            }
+            let j = children[index];
+            index += 1;
+            let paired = children
+                .get(index)
+                .copied()
+                .filter(|&wall| paired_with(j, wall));
             if let Some(wall) = paired {
                 // Isolate the source and refracting mask together. Transparent areas then
                 // reveal unrelated lower siblings when the pair is composited normally.
-                children.next();
+                index += 1;
                 let r = self.plan.layers[target].rect();
                 let pair = self.plan.surface(r.width() as u32, r.height() as u32);
                 Box::pin(self.node(j, pair, m, &[], intrinsic, depth + 1)).await?;
@@ -965,14 +1070,14 @@ impl Painter<'_> {
     fn visible(&self, i: usize, intrinsic: bool) -> bool {
         let n = &self.scene.nodes[i];
         match self.dependency {
-            Dependency::Backdrop => n.visible() && !self.explicit_hidden.contains(&i),
+            Dependency::Backdrop => n.visible() && !self.layers.explicit_hidden.contains(&i),
             Dependency::Named(root) => {
                 root == i
-                    || (!self.explicit_hidden.contains(&i)
-                        && (n.layer_visible() || self.explicit_visible.contains(&i)))
+                    || (!self.layers.explicit_hidden.contains(&i)
+                        && (n.layer_visible() || self.layers.explicit_visible.contains(&i)))
             }
             Dependency::View if intrinsic => n.visible(),
-            Dependency::View => self.shown.contains(&i) || n.visible() && !self.hidden.contains(&i),
+            Dependency::View => self.layers.visible(i, n),
         }
     }
     async fn adjust(
@@ -984,7 +1089,7 @@ impl Painter<'_> {
         depth: usize,
     ) -> Result<()> {
         let n = &self.scene.nodes[i];
-        let opacity = opacity(n.a("opacity", "1"))?;
+        let opacity = opacity(n.a("opacity", "1"))? * self.adjustment_progress(i, intrinsic);
         if opacity == 0. || m.determinant() == 0. {
             return Ok(());
         }
@@ -1018,6 +1123,12 @@ impl Painter<'_> {
         }
         Ok(())
     }
+    fn adjustment_progress(&self, i: usize, intrinsic: bool) -> f64 {
+        match self.reveal(i, intrinsic) {
+            Some(Reveal::Adjust(t)) => *t,
+            _ => 1.,
+        }
+    }
     async fn node(
         &mut self,
         i: usize,
@@ -1032,7 +1143,9 @@ impl Painter<'_> {
             return Err("图层或蒙版嵌套过深".into());
         }
         let n = &self.scene.nodes[i];
-        if !self.visible(i, intrinsic) {
+        if !self.visible(i, intrinsic)
+            || self.playing(intrinsic) && !self.frame.as_ref().unwrap().visible(i)
+        {
             return Ok(());
         }
         let m = parent * n.matrix;
@@ -1071,7 +1184,7 @@ impl Painter<'_> {
 
             let source = self.plan.surface(r.width() as u32, r.height() as u32);
             let j = self.scene.ids[b.source.as_ref().unwrap()];
-            if self.explicit_hidden.contains(&j) {
+            if self.layers.explicit_hidden.contains(&j) {
                 return Ok(());
             }
             let prev = self.dependency;
@@ -1175,7 +1288,7 @@ impl Painter<'_> {
         let opacity = if only.is_some() {
             1.
         } else {
-            opacity(n.a("opacity", "1"))?
+            opacity(n.a("opacity", "1"))? * self.adjustment_progress(i, intrinsic)
         };
         let content = async |p: &mut Self, target, m, clips: &[Geometry]| {
             if only.is_some() || n.tag == "adjustmentLayer" {

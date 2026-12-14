@@ -82,6 +82,7 @@ fn sample(@builtin(workgroup_id) group: vec3u, @builtin(num_workgroups) grid: ve
               (cap == 2u && over < side * 0.45))) { continue; }
       }
       let s = seg.ink.x + seg.ink.y * fraction;
+      if (brush.seed.z != 0u && s > bitcast<f32>(brush.seed.z)) { continue; }
       var load = seg.ink.z + seg.ink.w * fraction;
       if (brush.paper.x != 0.0) {
         let fibers = noise(brush.seed.x, 7u, s, brush.paper.w) + 0.7 * cos(across / side * 12.0 + s * 0.06);

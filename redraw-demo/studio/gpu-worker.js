@@ -77,11 +77,17 @@ function createGpuEndpoint(send, inWindow = false) {
     const {canvas, display} = surface;
     if (canvas.width !== args.width) canvas.width = args.width;
     if (canvas.height !== args.height) canvas.height = args.height;
-    setLayers(record, args.state);
     let bitmap;
     try {
-      await renderEngine.render(record.drawing, display, args.width, args.height,
-        new Float64Array(args.matrix), new Uint32Array(args.rect || []), checkpointFor(request), args.background);
+      const matrix = new Float64Array(args.matrix);
+      if (args.index !== undefined) {
+        request.tip = await renderEngine.play_frame(record.drawing, display, args.width, args.height,
+          matrix, args.index, args.progress, checkpointFor(request));
+      } else {
+        setLayers(record, args.state);
+        await renderEngine.render(record.drawing, display, args.width, args.height,
+          matrix, new Uint32Array(args.rect || []), checkpointFor(request), args.background);
+      }
       if (request.cancelled) return;
       bitmap = inWindow ? await createImageBitmap(canvas) : canvas.transferToImageBitmap();
     } finally {
@@ -135,6 +141,9 @@ function createGpuEndpoint(send, inWindow = false) {
         }
         return;
       }
+      case "beginPlayback":
+        return getSurface(args.surface).display.begin_playback(getDrawing(args.drawing).drawing, args.state);
+      case "playFrame":
       case "paint": return render(getDrawing(args.drawing), args, request);
       case "swatch": {
         const original = getDrawing(args.drawing).drawing;
@@ -171,7 +180,7 @@ function createGpuEndpoint(send, inWindow = false) {
         if (value instanceof ImageBitmap) value.close();
         if (!closed) send({id:request.id, cancelled:true});
       } else {
-        send({id:request.id, value}, value instanceof ImageBitmap ? [value] : []);
+        send({id:request.id, value, tip:request.tip}, value instanceof ImageBitmap ? [value] : []);
       }
     } catch (error) {
       if (!closed) send({id:request.id, cancelled:request.cancelled, error:error?.message || String(error)});

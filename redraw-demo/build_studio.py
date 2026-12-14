@@ -10,6 +10,7 @@ UI = ROOT / "studio"
 PANEL = UI / "layer-panel"
 BRUSHES = UI / "brush-panel"
 CANVAS = UI / "canvas-tools"
+PLAYBACK = UI / "playback"
 ENGINE = ROOT.parent / "renderer"
 
 
@@ -35,6 +36,8 @@ def build():
         "BRUSH_PANEL": (BRUSHES, ("model.js", "samples.js", "panel.js")),
         "CANVAS_STYLE": (CANVAS, ("tools.css",)),
         "CANVAS_TOOLS": (CANVAS, ("geometry.js", "stroke-hit.js", "hit-test.js", "overlay.js", "tools.js")),
+        "PLAYBACK_STYLE": (PLAYBACK, ("playback.css",)),
+        "PLAYBACK": (PLAYBACK, ("timeline.js", "camera.js", "player.js", "view.js")),
     }.items():
         page = page.replace("/*__" + marker + "__*/", "\n".join((folder / f).read_text(encoding="utf-8") for f in files))
     for label, path in [("STYLE",UI/"studio.css"),("ABOUT",UI/"about.js"),

@@ -350,6 +350,22 @@ pub struct GpuDisplay {
     config: w::SurfaceConfiguration,
     blitter: Rc<w::util::TextureBlitter>,
     retained: Option<crate::device::Image>,
+    playback: Option<crate::playback::Playback>,
+    pool: crate::device::ImagePool,
+}
+#[wasm_bindgen]
+impl GpuDisplay {
+    pub fn begin_playback(
+        &mut self,
+        drawing: &GpuDrawing,
+        state: &str,
+    ) -> Result<Vec<f64>, JsValue> {
+        let layers = serde_json::from_str(state).map_err(js_error)?;
+        let playback = crate::playback::Playback::new(&drawing.scene, layers).map_err(js_error)?;
+        let metrics = playback.metrics(&drawing.scene);
+        self.playback = Some(playback);
+        Ok(metrics)
+    }
 }
 impl GpuDisplay {
     fn show(&self, gpu: &Renderer) -> Result<(), JsValue> {
@@ -419,6 +435,8 @@ impl GpuEngine {
             config,
             blitter,
             retained: None,
+            playback: None,
+            pool: Default::default(),
         })
     }
 }
@@ -477,16 +495,13 @@ impl GpuEngine {
     }
 }
 impl GpuEngine {
-    async fn render_inner(
+    fn configure(
         &self,
-        drawing: &GpuDrawing,
         display: &mut GpuDisplay,
         width: u32,
         height: u32,
         matrix: &[f64],
-        rect: &[u32],
-        pacer: &mut crate::render_pacer::RenderPacer,
-    ) -> Result<(), JsValue> {
+    ) -> Result<[f64; 6], JsValue> {
         if self.is_lost() {
             return Err(js_error("GPU 设备已丢失"));
         }
@@ -499,11 +514,28 @@ impl GpuEngine {
         let m: [f64; 6] = matrix.try_into().map_err(|_| js_error("无效视口"))?;
         let resized = display.config.width != width || display.config.height != height;
         if resized {
+            display.pool = Default::default();
             display.retained = None;
+            if let Some(playback) = &mut display.playback {
+                playback.clear();
+            }
             display.config.width = width;
             display.config.height = height;
             display.surface.configure(&self.gpu.device, &display.config);
         }
+        Ok(m)
+    }
+    async fn render_inner(
+        &self,
+        drawing: &GpuDrawing,
+        display: &mut GpuDisplay,
+        width: u32,
+        height: u32,
+        matrix: &[f64],
+        rect: &[u32],
+        pacer: &mut crate::render_pacer::RenderPacer,
+    ) -> Result<(), JsValue> {
+        let m = self.configure(display, width, height, matrix)?;
         if rect.is_empty() || display.retained.is_none() {
             let plan = drawing
                 .scene
@@ -565,6 +597,58 @@ impl GpuEngine {
 }
 #[wasm_bindgen]
 impl GpuEngine {
+    pub async fn play_frame(
+        &self,
+        drawing: &GpuDrawing,
+        display: &mut GpuDisplay,
+        width: u32,
+        height: u32,
+        matrix: &[f64],
+        index: usize,
+        progress: f64,
+        checkpoint: js_sys::Function,
+    ) -> Result<Vec<f64>, JsValue> {
+        let viewport = Affine::new(self.configure(display, width, height, matrix)?);
+        let playback = display
+            .playback
+            .as_mut()
+            .ok_or_else(|| js_error("绘制演示已结束"))?;
+        let mut pacer = RenderPacer::worker(checkpoint, false);
+        let result = async {
+            let (state, layers, frame, tip) =
+                playback.frame(&drawing.scene, &self.gpu.device, index, progress)?;
+            let plan = drawing
+                .scene
+                .plan_view(
+                    width,
+                    height,
+                    viewport,
+                    state,
+                    layers,
+                    Some(frame),
+                    &mut pacer,
+                )
+                .await?;
+            if let Some(previous) = display.retained.take() {
+                display.pool.put(previous);
+            }
+            let image = self
+                .gpu
+                .draw_with_pool(&plan, 0, &mut pacer, &mut display.pool)
+                .await?;
+            Ok::<_, String>((image, tip))
+        }
+        .await;
+        display.pool.trim();
+        let (image, tip) = result.map_err(|e| {
+            playback.clear();
+            js_error(e)
+        })?;
+        playback.keep_path(index);
+        display.retained = Some(image);
+        display.show(&self.gpu)?;
+        Ok(tip)
+    }
     pub async fn export_png(
         &self,
         drawing: &GpuDrawing,

@@ -94,6 +94,15 @@ dialog{width:min(350px,90vw);border:1px solid var(--edge);border-radius:14px;pad
 .tools .zoombar{position:static;transform:none}
 .canvas-actions{display:flex;align-items:center;justify-self:end;gap:5px}
 .canvas-actions button:not(.icon){padding:4px 9px;min-height:29px;font-size:12px;white-space:nowrap}
+#playDrawing{gap:4px}
+#playDrawing .glyph{width:14px;height:14px}
+@container (730px < width <= 880px) or (width < 375px){
+  #playDrawing span{display:none}
+}
+@container (730px < width <= 780px) or (width < 337px){
+  .canvas-actions{gap:2px}
+  .canvas-actions button:not(.icon){padding-inline:5px}
+}
 @container (max-width:730px){
   .tools{height:auto;min-height:56px;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;padding:6px 10px}
   .canvas-actions{grid-column:1/-1}

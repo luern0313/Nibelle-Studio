@@ -19,6 +19,7 @@ pub struct Segment {
     pub planes: [Option<Vec2>; 2],
 }
 pub struct Brush {
+    pub length: f64,
     pub segments: Vec<Segment>,
     pub seed: u32,
     pub paper: [f32; 4],
@@ -217,6 +218,7 @@ pub fn prepare(id: &str, path: &BezPath, width: f64, cfg: &Attrs) -> Result<Brus
         (h ^ c.encode_utf16(&mut units)[0] as u32).wrapping_mul(16777619)
     });
     let mut brush = Brush {
+        length: line.length,
         segments: Vec::new(),
         seed,
         extent: 0.,

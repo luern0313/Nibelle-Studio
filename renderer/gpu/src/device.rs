@@ -43,6 +43,46 @@ impl Drop for DrawBuffers {
     }
 }
 
+/// Reuse render attachments at their exact allocation size. Regular renders
+/// borrow a fresh pool; a playback display can keep large ones between frames.
+#[derive(Default)]
+struct Bucket {
+    images: Vec<Image>,
+    returns: usize,
+}
+#[derive(Default)]
+pub(crate) struct ImagePool(HashMap<(u32, u32), Bucket>);
+impl ImagePool {
+    pub fn put(&mut self, img: Image) {
+        let key = (img.texture.width(), img.texture.height());
+        let bucket = self.0.entry(key).or_default();
+        bucket.images.push(img);
+        bucket.returns += 1;
+    }
+    fn take(&mut self, key: (u32, u32)) -> Option<Image> {
+        self.0.get_mut(&key)?.images.pop()
+    }
+    #[cfg(target_arch = "wasm32")]
+    pub fn trim(&mut self) {
+        // Evict cold sizes before spending the next frame's budget. A jump
+        // may have needed many more attachments than a normal playback step.
+        self.0.retain(|&(w, h), bucket| {
+            bucket.images.truncate(bucket.returns);
+            w * h >= 65536 && !bucket.images.is_empty()
+        });
+        let mut hot: Vec<_> = self.0.iter_mut().collect();
+        hot.sort_unstable_by_key(|(key, bucket)| {
+            std::cmp::Reverse((bucket.returns, key.0 * key.1, key.0))
+        });
+        let mut remaining = 16 * 1024 * 1024; // 64 MiB of RGBA8.
+        for (&(w, h), bucket) in hot {
+            let pixels = w * h;
+            bucket.images.truncate((remaining / pixels) as usize);
+            remaining -= pixels * bucket.images.len() as u32;
+            bucket.returns = 0;
+        }
+    }
+}
 pub struct Renderer {
     pub device: w::Device,
     pub queue: w::Queue,
@@ -83,7 +123,7 @@ fn texture(binding: u32) -> w::BindGroupLayoutEntry {
         count: None,
     }
 }
-fn image(device: &w::Device, width: u32, height: u32) -> Image {
+pub(crate) fn image(device: &w::Device, width: u32, height: u32) -> Image {
     let texture = device.create_texture(&w::TextureDescriptor {
         label: Some("NibSVG pigment"),
         size: w::Extent3d {
@@ -368,6 +408,16 @@ impl Renderer {
         output: usize,
         pacer: &mut crate::render_pacer::RenderPacer,
     ) -> Result<Image> {
+        self.draw_with_pool(plan, output, pacer, &mut ImagePool::default())
+            .await
+    }
+    pub(crate) async fn draw_with_pool(
+        &self,
+        plan: &Plan,
+        output: usize,
+        pacer: &mut crate::render_pacer::RenderPacer,
+        pool: &mut ImagePool,
+    ) -> Result<Image> {
         if let Some(error) = self.failure() {
             return Err(error);
         }
@@ -453,9 +503,12 @@ impl Renderer {
             drop(pass);
             samples.push(result);
         }
-        let mut pool: HashMap<(u32, u32), Vec<Image>> = HashMap::new();
         let mut live: HashMap<usize, Image> = HashMap::new();
         let mut initialized = HashSet::new();
+        for (&id, img) in &plan.retained {
+            live.insert(id, img.clone());
+            initialized.insert(id);
+        }
         let bucket = |n: u32| {
             if n <= 256 {
                 n.next_power_of_two()
@@ -463,15 +516,14 @@ impl Renderer {
                 n.div_ceil(64) * 64
             }
         };
-        let allocate = |i: usize, pool: &mut HashMap<(u32, u32), Vec<Image>>| {
+        let allocate = |i: usize, pool: &mut ImagePool| {
             let l = &plan.layers[i];
             let key = if i == output {
                 (l.width, l.height)
             } else {
                 (bucket(l.width).min(limit), bucket(l.height).min(limit))
             };
-            pool.get_mut(&key)
-                .and_then(Vec::pop)
+            pool.take(key)
                 .unwrap_or_else(|| image(&self.device, key.0, key.1))
         };
         let clear = |enc: &mut w::CommandEncoder, img: &Image| {
@@ -503,12 +555,12 @@ impl Renderer {
                 .count();
             let dest = live
                 .entry(target)
-                .or_insert_with(|| allocate(target, &mut pool))
+                .or_insert_with(|| allocate(target, pool))
                 .clone();
             let mut groups = HashMap::new();
             for s in &plan.steps[i..end] {
                 for id in [s.source, s.second].into_iter().chain(s.inputs).flatten() {
-                    let src = live.entry(id).or_insert_with(|| allocate(id, &mut pool));
+                    let src = live.entry(id).or_insert_with(|| allocate(id, pool));
                     if initialized.insert(id) {
                         clear(&mut enc, src)
                     }
@@ -611,11 +663,12 @@ impl Renderer {
                     .chain(s.inputs)
                     .flatten()
                 {
-                    if id != output && plan.layers[id].last < end {
+                    if id != output
+                        && plan.layers[id].last < end
+                        && !plan.retained.contains_key(&id)
+                    {
                         if let Some(img) = live.remove(&id) {
-                            pool.entry((img.texture.width(), img.texture.height()))
-                                .or_default()
-                                .push(img)
+                            pool.put(img);
                         }
                     }
                 }
@@ -643,7 +696,7 @@ impl Renderer {
         }
         let result = live
             .remove(&output)
-            .unwrap_or_else(|| allocate(output, &mut pool));
+            .unwrap_or_else(|| allocate(output, pool));
         if !initialized.contains(&output) {
             clear(&mut enc, &result)
         }

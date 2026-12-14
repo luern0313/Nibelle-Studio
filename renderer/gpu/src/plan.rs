@@ -96,6 +96,8 @@ pub struct Packet {
     pub pixels: u32,
 }
 pub struct Plan {
+    // Surfaces owned by the caller across frames, never returned to the transient pool.
+    pub retained: BTreeMap<usize, crate::device::Image>,
     pub layers: Vec<Layer>,
     pub steps: Vec<Step>,
     pub words: Vec<f32>,
@@ -139,6 +141,7 @@ impl Plan {
                 height: h,
                 last: 0,
             }],
+            retained: BTreeMap::new(),
             steps: vec![],
             words: vec![0.],
             commands: vec![],
@@ -444,6 +447,7 @@ impl Plan {
         &mut self,
         target: usize,
         brush: &Brush,
+        until: Option<f64>,
         texture: Option<&crate::program::Binding>,
         m: Affine,
         paint: usize,
@@ -464,6 +468,9 @@ impl Plan {
         let mut segments = Vec::new();
         let mut bounds = None;
         for (part, seg) in brush.segments.iter().enumerate() {
+            if until.is_some_and(|s| seg.a.s >= s) {
+                break;
+            }
             if part % 64 == 0 {
                 pacer.checkpoint().await?;
             }
@@ -651,7 +658,12 @@ impl Plan {
                     i
                 })
         });
-        buf.brushes.extend([brush.seed, offset, 0, 0]);
+        buf.brushes.extend([
+            brush.seed,
+            offset,
+            (until.unwrap_or(0.) as f32).to_bits(),
+            0,
+        ]);
         let mut stamps = Vec::with_capacity(tiles.len());
         for (area, cells) in tiles.into_values() {
             pacer.checkpoint().await?;

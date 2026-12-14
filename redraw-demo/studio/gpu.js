@@ -26,7 +26,7 @@ const StudioGpu = (() => {
           this.jobs.push(job);
         } else if (data.cancelled || data.error) {
           job.finish(false, data.cancelled ? aborted() : Error(data.error));
-        } else job.finish(true, data.value);
+        } else job.finish(true, data.tip ? {bitmap:data.value, tip:data.tip} : data.value);
         queueMicrotask(() => this.dispatch());
       };
       this.worker.onerror = event => {
@@ -220,6 +220,22 @@ const StudioGpu = (() => {
   function paint(scene, canvas, matrix, state, region=null, options={}) {
     return paintCanvas(record(scene).id,canvas,matrix,state,region,options);
   }
+  // An animation owns a single worker surface. No intermediate frames enter
+  // the camera cache or change the drawing's regular layer selection.
+  function playback(scene, state, signal) {
+    const drawing = record(scene).id, surface = ++nextId;
+    const queue = service;
+    const ready = request("beginPlayback", {drawing,surface,state}, {signal});
+    return {
+      ready,
+      frame(view, index, progress, signal) {
+        return queue.request("playFrame", {drawing,surface,...view,index,progress}, {signal});
+      },
+      dispose() {
+        if (!queue.closed) queue.request("releaseSurface", {surface}, {priority:"control"}).catch(() => {});
+      }
+    };
+  }
   function paintCoverage(scene, canvas, matrix, item, kind, options={}) {
     const state = JSON.parse(LayerStack.forScene(scene).renderState());
     state.coverage = {owner:item.address,kind};
@@ -255,7 +271,7 @@ const StudioGpu = (() => {
   function paintSample(drawing, canvas, matrix, state="{}", signal) {
     return paintCanvas(drawing.id,canvas,matrix,state,null,{priority:"thumbnail",signal});
   }
-  return {open,release,releaseSurface,choose,paint,paintCoverage,renderBitmap,png,sampleSheet,paintSample,message,
+  return {open,release,releaseSurface,choose,paint,paintCoverage,renderBitmap,playback,png,sampleSheet,paintSample,message,
     dashCenters:(scene,indices,signal)=>request("dashCenters",{drawing:record(scene).id,indices},{priority:"prefetch",signal}),
     bindingPreview:(scene,address,w,h) => swatch(scene,w,h,{address}),
     resourcePreview:(scene,resource,w,h) => swatch(scene,w,h,{resource}),
