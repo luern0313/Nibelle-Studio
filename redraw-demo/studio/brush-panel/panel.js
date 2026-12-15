@@ -15,7 +15,7 @@ class BrushPanel{
     // Each drawing keeps its scroll position. A hidden page cannot scroll, so the
     // position is restored when the page shows again.
     host.addEventListener("scroll",()=>{
-      if(this.entry&&this.shown){this.entry.scroll=host.scrollTop;UI.hideCard();}
+      if(this.entry&&this.shown)this.entry.scroll=host.scrollTop;
     },{passive:true});
     new ResizeObserver(()=>this.refresh()).observe(this.list);
   }
@@ -148,19 +148,15 @@ class BrushPanel{
     return UI.el("span.bp-value",{title:text,role:"img","aria-label":text},svg);
   }
   describeTexture(brush,on){
-    const t=brush.texture,b=t.instance,info=this.doc.table.instance(b.resource);
+    const t=brush.texture;
     const usage=t.overrides?[["单笔覆盖",t.overrides.toLocaleString("en-US")+" 笔"]]:[];
-    return {kind:"texture",slotName:"笔刷纹理",order:0,name:b.label||b.resource,resource:b.resource,address:null,
-      builtin:b.program?null:b.module,file:(b.module||"").split("/").pop(),fn:info?.fn,seed:b.seed,radius:b.radius,tip:b.tip,
-      guide:b.guide?{id:b.guide,d:info?.guide?.d}:null,inputs:[],uses:0,
-      params:Object.entries(b.params??{}).map(([key,value])=>({key,value,spec:info?.specs.get(key),explicit:info?.explicit.has(key)})),
-      on,defaultOff:false,changed:!on,usage};
+    return {...PanelModel.describeInstance(this.doc,t.instance),on,usage};
   }
   texture(brush){
     const t=brush.texture;
     if(!t.instance)return UI.el("div.bp-texture.bp-missing",{title:t.ref},
       UI.el("span.bp-texture-name",null,"找不到 ",UI.el("code",null,t.ref)));
-    const name=t.instance.label||t.id;
+    const name=PanelModel.shaderName(t.instance);
     const row=t.uses.length?UI.el("button.bp-texture.bp-toggle",{type:"button",dataset:{act:"texture"},"aria-label":"笔刷纹理 "+name}):
       UI.el("div.bp-texture",{tabIndex:0});
     row.append(UI.el("span.bp-texture-eye",{"aria-hidden":"true"}),

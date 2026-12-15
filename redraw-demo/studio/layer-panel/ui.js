@@ -126,7 +126,7 @@ const UI=(()=>{
   }
 
   // One floating card for hover details. Content builders run lazily.
-  const card={el:null,anchor:null,timer:0,cancelPress:null};
+  const card={el:null,anchor:null,timer:0,focusFrame:null,cancelPress:null};
   function cardHost(){return card.el??=document.getElementById("floatCard");}
   function placeCard(anchor){
     const host=cardHost(),r=anchor.getBoundingClientRect(),w=host.offsetWidth,h=host.offsetHeight;
@@ -151,7 +151,11 @@ const UI=(()=>{
       const host=cardHost();host.replaceChildren(build());host.hidden=false;card.anchor=anchor;anchor.setAttribute("aria-describedby",host.id);placeCard(anchor);
     },card.anchor?40:delay);
   }
-  function hideCard(){
+  function hideCard(event){
+    // Tab can scroll the focused row into view before its first frame.
+    if(card.focusFrame!==null&&event?.type!=="scroll"){
+      cancelAnimationFrame(card.focusFrame);card.focusFrame=null;
+    }
     clearTimeout(card.timer);card.timer=0;card.cancelPress?.();
     card.anchor?.removeAttribute("aria-describedby");card.anchor=null;
     if(card.el){card.el.hidden=true;card.el.replaceChildren();}
@@ -174,7 +178,13 @@ const UI=(()=>{
     // The release after a long press must not also switch the shader.
     anchor.addEventListener("click",e=>{if(pressed){pressed=false;e.preventDefault();e.stopImmediatePropagation();}},true);
     anchor.addEventListener("contextmenu",e=>{if(pressed||press)e.preventDefault();});
-    anchor.addEventListener("focus",()=>{if(anchor.matches(":focus-visible"))showCard(anchor,build,500)});
+    anchor.addEventListener("focus",()=>{
+      if(!anchor.matches(":focus-visible"))return;
+      card.focusFrame=requestAnimationFrame(()=>{
+        card.focusFrame=null;
+        if(anchor.matches(":focus-visible"))showCard(anchor,build,500);
+      });
+    });
     anchor.addEventListener("blur",hideCard);
   }
 

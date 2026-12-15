@@ -135,6 +135,16 @@ aside>.sideblock{padding:12px 16px;border-bottom:1px solid var(--edge)}
 aside>.sideblock h3{margin-bottom:6px}
 #nav{height:86px}
 #documentPanel,#layerScroll,#brushPanel{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#cbc9c0 transparent}
+#shaderInfo{font-size:12px;font-variant-numeric:tabular-nums}
+#shaderInfo h3,#shaderInfo h4,#shaderList li{display:flex;align-items:center;gap:8px}
+#shaderInfo h3{justify-content:space-between;margin:0}
+#shaderInfo h4{margin:14px 0 4px;font-size:inherit;font-weight:600}
+#shaderInfo h4>span:last-child{margin-left:auto;color:var(--sub);font-weight:400}
+#shaderList ul{list-style:none;padding:0}
+#shaderList li{justify-content:space-between;align-items:baseline;flex-wrap:wrap;row-gap:0;padding:5px 0 5px 28px;overflow-wrap:anywhere;border-radius:4px}
+#shaderList .shader-id{color:var(--sub)}
+#shaderList li:hover,#shaderList li:focus-visible{background:var(--lp-hover)}
+#shaderList li:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 #layerPanel{display:flex;flex-direction:column;min-height:0;flex:1}
 @media(max-width:760px){aside{max-width:min(620px,90vw)}}
 @media(max-width:760px){main:has(#maskView:not([hidden]))>aside{opacity:0;pointer-events:none}}
@@ -568,6 +578,7 @@ body.lp-resizing-y,body.lp-resizing-y *{cursor:row-resize!important;user-select:
 <section id="brushPanel" aria-label="笔刷" hidden><p id="brushEmpty" hidden>没有笔刷</p><div id="brushList"></div></section>
 <div id="documentPanel" hidden><section class="sideblock"><h3>画布</h3><dl><div><dt>尺寸</dt><dd id="dims">—</dd></div><div><dt>文件大小</dt><dd id="bytes">—</dd></div></dl></section>
 <section class="sideblock"><h3>结构</h3><dl><div><dt>路径</dt><dd id="paths">—</dd></div><div><dt>图层组</dt><dd id="groups">—</dd></div><div><dt>渐变</dt><dd id="gradients">—</dd></div><div><dt>中心线笔迹</dt><dd id="pens">—</dd></div><div><dt>填色笔迹</dt><dd id="fills">—</dd></div></dl></section>
+<section class="sideblock" id="shaderInfo"><h3>Shader <span id="shaderCount">0</span></h3><div id="shaderList"></div></section>
 </div></aside></main>
 <div id="floatCard" class="lp-card" role="tooltip" hidden></div>
 <dialog id="aboutDialog" aria-label="关于 NibSVG Studio">
@@ -4981,7 +4992,7 @@ const UI=(()=>{
   }
 
   // One floating card for hover details. Content builders run lazily.
-  const card={el:null,anchor:null,timer:0,cancelPress:null};
+  const card={el:null,anchor:null,timer:0,focusFrame:null,cancelPress:null};
   function cardHost(){return card.el??=document.getElementById("floatCard");}
   function placeCard(anchor){
     const host=cardHost(),r=anchor.getBoundingClientRect(),w=host.offsetWidth,h=host.offsetHeight;
@@ -5006,7 +5017,11 @@ const UI=(()=>{
       const host=cardHost();host.replaceChildren(build());host.hidden=false;card.anchor=anchor;anchor.setAttribute("aria-describedby",host.id);placeCard(anchor);
     },card.anchor?40:delay);
   }
-  function hideCard(){
+  function hideCard(event){
+    // Tab can scroll the focused row into view before its first frame.
+    if(card.focusFrame!==null&&event?.type!=="scroll"){
+      cancelAnimationFrame(card.focusFrame);card.focusFrame=null;
+    }
     clearTimeout(card.timer);card.timer=0;card.cancelPress?.();
     card.anchor?.removeAttribute("aria-describedby");card.anchor=null;
     if(card.el){card.el.hidden=true;card.el.replaceChildren();}
@@ -5029,7 +5044,13 @@ const UI=(()=>{
     // The release after a long press must not also switch the shader.
     anchor.addEventListener("click",e=>{if(pressed){pressed=false;e.preventDefault();e.stopImmediatePropagation();}},true);
     anchor.addEventListener("contextmenu",e=>{if(pressed||press)e.preventDefault();});
-    anchor.addEventListener("focus",()=>{if(anchor.matches(":focus-visible"))showCard(anchor,build,500)});
+    anchor.addEventListener("focus",()=>{
+      if(!anchor.matches(":focus-visible"))return;
+      card.focusFrame=requestAnimationFrame(()=>{
+        card.focusFrame=null;
+        if(anchor.matches(":focus-visible"))showCard(anchor,build,500);
+      });
+    });
     anchor.addEventListener("blur",hideCard);
   }
 
@@ -5113,7 +5134,7 @@ const UI=(()=>{
 const PanelModel=(()=>{
   // Every use that reads already composited pixels is a filter; where it is mounted only
   // decides which pixels those are.
-  const kindNames={texture:"笔刷纹理",material:"材质",effect:"滤镜"};
+  const kindNames={material:"材质",effect:"滤镜",texture:"笔刷纹理"};
   function open(scene,table){
     const stack=LayerStack.forScene(scene),named=new Map(),useCounts=new Map();
     for(const item of stack.items.values()){
@@ -5125,7 +5146,19 @@ const PanelModel=(()=>{
     return {scene,stack,table,named,useCounts};
   }
   function kind(b){return b.slot.startsWith("effect:")?"effect":b.slot;}
-  // The resource overview includes every effective use. Layer rows show local bindings.
+  function shaderName(b){return b.label?.trim()||b.resource;}
+  // The document lists definitions, including instances with no layer binding.
+  function shaderList(instances){
+    const all=Object.values(instances),groups=[];
+    for(const [kind,title] of Object.entries(kindNames)){
+      const items=all.filter(b=>b.slot===kind);
+      if(!items.length)continue;
+      items.sort((a,b)=>shaderName(a).localeCompare(shaderName(b),"zh-CN")||a.resource.localeCompare(b.resource,"zh-CN"));
+      groups.push({kind,title,items});
+    }
+    return {count:all.length,groups};
+  }
+  // Layer rows show only local bindings.
   function layerBindings(item){
     return (item.node.bindings??[]).filter(b=>b.slot!=="texture"||item.node.a["nib:texture"]);
   }
@@ -5143,19 +5176,28 @@ const PanelModel=(()=>{
       }));
       if(b.source)inputs.push({source:b.source,target:doc.named.get(b.source),purpose:"取样"});
       return {
-        binding:b,item,kind:k,name:b.label||b.resource,address:b.address,inputs,
+        binding:b,item,kind:k,name:shaderName(b),address:b.address,inputs,
         slotName:k==="material"&&item.node.type==="g"?"组材质":kindNames[k],
         order:numberEffects&&k==="effect"?++index:0,on:doc.stack.bindingEnabled(b.address)
       };
     });
   }
-  function describe(doc,use){
-    const b=use.binding,info=doc.table.instance(b.resource);
+  function shaderDetails(doc,b){
+    const info=doc.table.instance(b.resource);
     return {
-      ...use,resource:b.resource,builtin:b.program?null:b.module,file:(b.module||"").split("/").pop(),
+      resource:b.resource,builtin:b.program?null:b.module,file:(b.module||"").split("/").pop(),
       fn:info?.fn,seed:b.seed,radius:b.radius,tip:b.tip,
-      guide:b.guide?{id:b.guide,d:info?.guide?.d}:null,uses:doc.useCounts.get(b.resource),
-      params:Object.entries(b.params??{}).map(([key,value])=>({key,value,spec:info?.specs.get(key),explicit:info?.explicit.has(key)})),
+      guide:b.guide?{id:b.guide,d:info?.guide?.d}:null,
+      params:Object.entries(b.params??{}).map(([key,value])=>({key,value,spec:info?.specs.get(key),explicit:info?.explicit.has(key)}))
+    };
+  }
+  function describeInstance(doc,b){
+    return {...shaderDetails(doc,b),kind:b.slot,slotName:kindNames[b.slot],name:shaderName(b),inputs:[]};
+  }
+  function describe(doc,use){
+    const b=use.binding;
+    return {
+      ...use,...shaderDetails(doc,b),uses:doc.useCounts.get(b.resource),
       on:doc.stack.bindingEnabled(b.address),defaultOff:doc.stack.defaultsOff.has(b.address),changed:doc.stack.bypass.has(b.address)
     };
   }
@@ -5169,11 +5211,11 @@ const PanelModel=(()=>{
   function ancestors(item){const out=[];for(let p=item.parent;p;p=p.parent)out.unshift(p);return out;}
   function depth(item){let d=0;for(let p=item.parent;p&&p.parent;p=p.parent)d++;return d;}
   function matches(item,query){return name(item).toLowerCase().includes(query.toLowerCase())||(item.node.a.id||"").toLowerCase().includes(query.toLowerCase());}
-  return {open,describe,bindings,layerBindings,isGroup,brushLabel,name,ancestors,depth,matches};
+  return {open,shaderList,shaderName,describeInstance,describe,bindings,layerBindings,isGroup,brushLabel,name,ancestors,depth,matches};
 })();
 
 "use strict";
-// The floating card describes one shader use and where its parameter values come from.
+// A resource card shows instance parameters. Layer and brush cards add usage details.
 // A canvas filled with the live preview once the GPU has drawn it.
 function shaderPreview(doc,d,w,h){
   const k=Math.min(2,Math.max(1,window.devicePixelRatio||1)),c=document.createElement("canvas");
@@ -5217,12 +5259,11 @@ function describeBinding(doc,d){
   if(d.tip)row("笔尖",UI.el("code",null,d.tip));
   for(const input of d.inputs)row(input.purpose,input.target?PanelModel.name(input.target):input.source||"透明");
   if(d.uses>1)row("共享",UI.el("span.lp-desc-uses",null,d.uses+" 处"));
-  const state=!d.on?(d.defaultOff&&!d.changed?"默认关闭":"已关闭"):d.defaultOff?"默认关闭，已打开":null;
+  const state=d.on===false?(d.defaultOff&&!d.changed?"默认关闭":"已关闭"):d.defaultOff?"默认关闭，已打开":null;
   if(state)row("状态",UI.el("span.lp-desc-state",null,state));
-  // A brush texture has no single address; the brush list describes where it is used.
   if(d.usage)for(const [label,value] of d.usage)row(label,value);
-  else row("地址",UI.el("code.lp-desc-address",null,d.address));
-  box.append(UI.el("dl.lp-desc-list",null,...rows));
+  if(d.address)row("地址",UI.el("code.lp-desc-address",null,d.address));
+  if(rows.length)box.append(UI.el("dl.lp-desc-list",null,...rows));
   return box;
 }
 function guideGlyph(guide){
@@ -5954,7 +5995,7 @@ class BrushPanel{
     // Each drawing keeps its scroll position. A hidden page cannot scroll, so the
     // position is restored when the page shows again.
     host.addEventListener("scroll",()=>{
-      if(this.entry&&this.shown){this.entry.scroll=host.scrollTop;UI.hideCard();}
+      if(this.entry&&this.shown)this.entry.scroll=host.scrollTop;
     },{passive:true});
     new ResizeObserver(()=>this.refresh()).observe(this.list);
   }
@@ -6087,19 +6128,15 @@ class BrushPanel{
     return UI.el("span.bp-value",{title:text,role:"img","aria-label":text},svg);
   }
   describeTexture(brush,on){
-    const t=brush.texture,b=t.instance,info=this.doc.table.instance(b.resource);
+    const t=brush.texture;
     const usage=t.overrides?[["单笔覆盖",t.overrides.toLocaleString("en-US")+" 笔"]]:[];
-    return {kind:"texture",slotName:"笔刷纹理",order:0,name:b.label||b.resource,resource:b.resource,address:null,
-      builtin:b.program?null:b.module,file:(b.module||"").split("/").pop(),fn:info?.fn,seed:b.seed,radius:b.radius,tip:b.tip,
-      guide:b.guide?{id:b.guide,d:info?.guide?.d}:null,inputs:[],uses:0,
-      params:Object.entries(b.params??{}).map(([key,value])=>({key,value,spec:info?.specs.get(key),explicit:info?.explicit.has(key)})),
-      on,defaultOff:false,changed:!on,usage};
+    return {...PanelModel.describeInstance(this.doc,t.instance),on,usage};
   }
   texture(brush){
     const t=brush.texture;
     if(!t.instance)return UI.el("div.bp-texture.bp-missing",{title:t.ref},
       UI.el("span.bp-texture-name",null,"找不到 ",UI.el("code",null,t.ref)));
-    const name=t.instance.label||t.id;
+    const name=PanelModel.shaderName(t.instance);
     const row=t.uses.length?UI.el("button.bp-texture.bp-toggle",{type:"button",dataset:{act:"texture"},"aria-label":"笔刷纹理 "+name}):
       UI.el("div.bp-texture",{tabIndex:0});
     row.append(UI.el("span.bp-texture-eye",{"aria-hidden":"true"}),
@@ -8077,10 +8114,27 @@ function createAboutDialog($) {
     const ctx=mini.getContext("2d");ctx.clearRect(0,0,pw,ph);ctx.drawImage(probe,0,0,pw,ph);
     navDirty=false;
   }
+  function shaderRow(doc,instance){
+    const name=PanelModel.shaderName(instance),id=instance.resource;
+    const row=UI.el("li",{tabIndex:0,dataset:{resource:id}},
+      UI.el("span",null,name),name!==id?UI.el("span.shader-id",null,id):null);
+    UI.hover(row,()=>describeBinding(doc,PanelModel.describeInstance(doc,instance)));
+    return row;
+  }
+  function renderShaders(doc){
+    const {count,groups}=PanelModel.shaderList(doc?.scene.instances??{});
+    $("shaderCount").textContent=count.toLocaleString("en-US");
+    $("shaderList").replaceChildren(...groups.map(({kind,title,items})=>
+      UI.el("section",{dataset:{kind}},
+        UI.el("h4",null,UI.el("span.lp-kind",null,UI.icon(kind)),title,
+          UI.el("span",null,items.length.toLocaleString("en-US"))),
+        UI.el("ul",null,items.map(instance=>shaderRow(doc,instance))))));
+  }
   function stats(scene,bytes){
     $("dims").textContent=scene.width+" × "+scene.height+" px";$("bytes").textContent=sizeString(bytes);
     for(const id of ["paths","groups","gradients","pens"])$(id).textContent=scene.stats[id==="pens"?"brushes":id].toLocaleString("en-US");
     $("fills").textContent=scene.stats.shapeBrushes.toLocaleString("en-US");
+    renderShaders(layers.doc);
     brushes.open(scene,layers.doc);
   }
   async function makeProbe(candidate,signal){
@@ -8182,6 +8236,7 @@ function createAboutDialog($) {
       stage.setAttribute("role","tabpanel");
       stage.setAttribute("aria-labelledby",tab.button.id);
     }else{
+      renderShaders(null);
       brushes.close();
       layers.close();mini.width=mini.height=1;
       stage.removeAttribute("role");
@@ -8540,7 +8595,10 @@ function createAboutDialog($) {
     const camera=activeTab.camera;
     if(e.key.toLowerCase()==="h")canvasTools.setMode("pan");
     if(e.key.toLowerCase()==="v")canvasTools.setMode("select");
-    if(e.key==="Escape")canvasTools.clearSelection();
+    if(e.key==="Escape"){
+      if($("floatCard").hidden)canvasTools.clearSelection();
+      UI.hideCard();
+    }
     if(e.key==="f"||e.key==="F")fit();
     if(e.key==="1")setZoom(1/dpr());
     if(e.key==="+"||e.key==="=")setZoom(camera.zoom*1.4142);

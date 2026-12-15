@@ -1,5 +1,5 @@
 "use strict";
-// The floating card describes one shader use and where its parameter values come from.
+// A resource card shows instance parameters. Layer and brush cards add usage details.
 // A canvas filled with the live preview once the GPU has drawn it.
 function shaderPreview(doc,d,w,h){
   const k=Math.min(2,Math.max(1,window.devicePixelRatio||1)),c=document.createElement("canvas");
@@ -43,12 +43,11 @@ function describeBinding(doc,d){
   if(d.tip)row("笔尖",UI.el("code",null,d.tip));
   for(const input of d.inputs)row(input.purpose,input.target?PanelModel.name(input.target):input.source||"透明");
   if(d.uses>1)row("共享",UI.el("span.lp-desc-uses",null,d.uses+" 处"));
-  const state=!d.on?(d.defaultOff&&!d.changed?"默认关闭":"已关闭"):d.defaultOff?"默认关闭，已打开":null;
+  const state=d.on===false?(d.defaultOff&&!d.changed?"默认关闭":"已关闭"):d.defaultOff?"默认关闭，已打开":null;
   if(state)row("状态",UI.el("span.lp-desc-state",null,state));
-  // A brush texture has no single address; the brush list describes where it is used.
   if(d.usage)for(const [label,value] of d.usage)row(label,value);
-  else row("地址",UI.el("code.lp-desc-address",null,d.address));
-  box.append(UI.el("dl.lp-desc-list",null,...rows));
+  if(d.address)row("地址",UI.el("code.lp-desc-address",null,d.address));
+  if(rows.length)box.append(UI.el("dl.lp-desc-list",null,...rows));
   return box;
 }
 function guideGlyph(guide){

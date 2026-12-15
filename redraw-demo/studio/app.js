@@ -283,10 +283,27 @@
     const ctx=mini.getContext("2d");ctx.clearRect(0,0,pw,ph);ctx.drawImage(probe,0,0,pw,ph);
     navDirty=false;
   }
+  function shaderRow(doc,instance){
+    const name=PanelModel.shaderName(instance),id=instance.resource;
+    const row=UI.el("li",{tabIndex:0,dataset:{resource:id}},
+      UI.el("span",null,name),name!==id?UI.el("span.shader-id",null,id):null);
+    UI.hover(row,()=>describeBinding(doc,PanelModel.describeInstance(doc,instance)));
+    return row;
+  }
+  function renderShaders(doc){
+    const {count,groups}=PanelModel.shaderList(doc?.scene.instances??{});
+    $("shaderCount").textContent=count.toLocaleString("en-US");
+    $("shaderList").replaceChildren(...groups.map(({kind,title,items})=>
+      UI.el("section",{dataset:{kind}},
+        UI.el("h4",null,UI.el("span.lp-kind",null,UI.icon(kind)),title,
+          UI.el("span",null,items.length.toLocaleString("en-US"))),
+        UI.el("ul",null,items.map(instance=>shaderRow(doc,instance))))));
+  }
   function stats(scene,bytes){
     $("dims").textContent=scene.width+" × "+scene.height+" px";$("bytes").textContent=sizeString(bytes);
     for(const id of ["paths","groups","gradients","pens"])$(id).textContent=scene.stats[id==="pens"?"brushes":id].toLocaleString("en-US");
     $("fills").textContent=scene.stats.shapeBrushes.toLocaleString("en-US");
+    renderShaders(layers.doc);
     brushes.open(scene,layers.doc);
   }
   async function makeProbe(candidate,signal){
@@ -388,6 +405,7 @@
       stage.setAttribute("role","tabpanel");
       stage.setAttribute("aria-labelledby",tab.button.id);
     }else{
+      renderShaders(null);
       brushes.close();
       layers.close();mini.width=mini.height=1;
       stage.removeAttribute("role");
@@ -746,7 +764,10 @@
     const camera=activeTab.camera;
     if(e.key.toLowerCase()==="h")canvasTools.setMode("pan");
     if(e.key.toLowerCase()==="v")canvasTools.setMode("select");
-    if(e.key==="Escape")canvasTools.clearSelection();
+    if(e.key==="Escape"){
+      if($("floatCard").hidden)canvasTools.clearSelection();
+      UI.hideCard();
+    }
     if(e.key==="f"||e.key==="F")fit();
     if(e.key==="1")setZoom(1/dpr());
     if(e.key==="+"||e.key==="=")setZoom(camera.zoom*1.4142);

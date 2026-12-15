@@ -3,7 +3,7 @@
 const PanelModel=(()=>{
   // Every use that reads already composited pixels is a filter; where it is mounted only
   // decides which pixels those are.
-  const kindNames={texture:"笔刷纹理",material:"材质",effect:"滤镜"};
+  const kindNames={material:"材质",effect:"滤镜",texture:"笔刷纹理"};
   function open(scene,table){
     const stack=LayerStack.forScene(scene),named=new Map(),useCounts=new Map();
     for(const item of stack.items.values()){
@@ -15,7 +15,19 @@ const PanelModel=(()=>{
     return {scene,stack,table,named,useCounts};
   }
   function kind(b){return b.slot.startsWith("effect:")?"effect":b.slot;}
-  // The resource overview includes every effective use. Layer rows show local bindings.
+  function shaderName(b){return b.label?.trim()||b.resource;}
+  // The document lists definitions, including instances with no layer binding.
+  function shaderList(instances){
+    const all=Object.values(instances),groups=[];
+    for(const [kind,title] of Object.entries(kindNames)){
+      const items=all.filter(b=>b.slot===kind);
+      if(!items.length)continue;
+      items.sort((a,b)=>shaderName(a).localeCompare(shaderName(b),"zh-CN")||a.resource.localeCompare(b.resource,"zh-CN"));
+      groups.push({kind,title,items});
+    }
+    return {count:all.length,groups};
+  }
+  // Layer rows show only local bindings.
   function layerBindings(item){
     return (item.node.bindings??[]).filter(b=>b.slot!=="texture"||item.node.a["nib:texture"]);
   }
@@ -33,19 +45,28 @@ const PanelModel=(()=>{
       }));
       if(b.source)inputs.push({source:b.source,target:doc.named.get(b.source),purpose:"取样"});
       return {
-        binding:b,item,kind:k,name:b.label||b.resource,address:b.address,inputs,
+        binding:b,item,kind:k,name:shaderName(b),address:b.address,inputs,
         slotName:k==="material"&&item.node.type==="g"?"组材质":kindNames[k],
         order:numberEffects&&k==="effect"?++index:0,on:doc.stack.bindingEnabled(b.address)
       };
     });
   }
-  function describe(doc,use){
-    const b=use.binding,info=doc.table.instance(b.resource);
+  function shaderDetails(doc,b){
+    const info=doc.table.instance(b.resource);
     return {
-      ...use,resource:b.resource,builtin:b.program?null:b.module,file:(b.module||"").split("/").pop(),
+      resource:b.resource,builtin:b.program?null:b.module,file:(b.module||"").split("/").pop(),
       fn:info?.fn,seed:b.seed,radius:b.radius,tip:b.tip,
-      guide:b.guide?{id:b.guide,d:info?.guide?.d}:null,uses:doc.useCounts.get(b.resource),
-      params:Object.entries(b.params??{}).map(([key,value])=>({key,value,spec:info?.specs.get(key),explicit:info?.explicit.has(key)})),
+      guide:b.guide?{id:b.guide,d:info?.guide?.d}:null,
+      params:Object.entries(b.params??{}).map(([key,value])=>({key,value,spec:info?.specs.get(key),explicit:info?.explicit.has(key)}))
+    };
+  }
+  function describeInstance(doc,b){
+    return {...shaderDetails(doc,b),kind:b.slot,slotName:kindNames[b.slot],name:shaderName(b),inputs:[]};
+  }
+  function describe(doc,use){
+    const b=use.binding;
+    return {
+      ...use,...shaderDetails(doc,b),uses:doc.useCounts.get(b.resource),
       on:doc.stack.bindingEnabled(b.address),defaultOff:doc.stack.defaultsOff.has(b.address),changed:doc.stack.bypass.has(b.address)
     };
   }
@@ -59,5 +80,5 @@ const PanelModel=(()=>{
   function ancestors(item){const out=[];for(let p=item.parent;p;p=p.parent)out.unshift(p);return out;}
   function depth(item){let d=0;for(let p=item.parent;p&&p.parent;p=p.parent)d++;return d;}
   function matches(item,query){return name(item).toLowerCase().includes(query.toLowerCase())||(item.node.a.id||"").toLowerCase().includes(query.toLowerCase());}
-  return {open,describe,bindings,layerBindings,isGroup,brushLabel,name,ancestors,depth,matches};
+  return {open,shaderList,shaderName,describeInstance,describe,bindings,layerBindings,isGroup,brushLabel,name,ancestors,depth,matches};
 })();
