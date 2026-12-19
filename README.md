@@ -2,19 +2,17 @@
 
 <img src="docs/readme/nibelle-banner.webp" alt="MADE BY NIBELLE / 《虹彩》，朝颜花与银发少女从蓝紫色线稿过渡到完整设色" width="100%">
 
-<img src="docs/readme/logo.png" alt="Nibelle 图标" width="96" height="96">
-
-# Nibelle
+<h1>
+  <img src="docs/readme/logo.png" alt="" width="96" height="96"><br>
+  Nibelle
+</h1>
 
 [![Studio WebGPU](https://img.shields.io/badge/Studio-WebGPU-514BE8?style=flat-square)](<app/Nibelle Studio.md>)
 [![CLI Rust](https://img.shields.io/badge/CLI-Rust-176D83?style=flat-square)](app/cli/README.md)
 [![Shader WGSL](https://img.shields.io/badge/Shader-WGSL-7652B6?style=flat-square)](nibelle/references/shader-workflow.md)
 [![License MIT](https://img.shields.io/badge/License-MIT-26845B?style=flat-square)](LICENSE)
 
-**为 AI 设计的矢量绘画引擎。**
-
-让 AI 用代码分层绘制插画，通过 CLI 查看效果，迭代画稿。
-人类也可以在 Nibelle Studio 中打开画稿，逐层拆开、逐笔查看，并导出 PNG。
+<h4>为 AI 设计的矢量绘画引擎</h4>
 
 </div>
 
@@ -104,11 +102,11 @@ Shader（着色器）可以给画笔加纹理、给色面加材质、给图层�
 
 Nibelle Studio 和 Nibelle CLI 共用 Nibelle Engine。引擎基于 Rust 和 wgpu，绘制画稿需要硬件 GPU。
 
-| 操作                                         | 命令        |
-|--------------------------------------------|-----------|
-| 查看整图、局部或单个图层                               | `render`  |
-| 定位图层、笔迹和材质                                 | `inspect` |
-| 对照参考图或上一版，检查改动范围                           | `compare` |
+| 操作                                       | 命令        |
+|------------------------------------------|-----------|
+| 查看整图、局部或单个图层                             | `render`  |
+| 定位图层、笔迹和材质                               | `inspect` |
+| 对照参考图或上一版，检查改动范围                         | `compare` |
 | 将 `scene.svg`、Shader 和素材打包成一份 `.nibl` 画稿 | `pack`    |
 
 ### 从源码构建 CLI
