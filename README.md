@@ -1,0 +1,127 @@
+<div align="center">
+
+<img src="docs/readme/nibelle-banner.webp" alt="MADE BY NIBELLE / 《虹彩》，朝颜花与银发少女从蓝紫色线稿过渡到完整设色" width="100%">
+
+<img src="docs/readme/logo.png" alt="Nibelle 图标" width="96" height="96">
+
+# Nibelle
+
+[![Studio WebGPU](https://img.shields.io/badge/Studio-WebGPU-514BE8?style=flat-square)](<redraw-demo/NibSVG Studio.md>)
+[![CLI Rust](https://img.shields.io/badge/CLI-Rust-176D83?style=flat-square)](redraw-demo/cli/README.md)
+[![Shader WGSL](https://img.shields.io/badge/Shader-WGSL-7652B6?style=flat-square)](nibsvg-anime-redraw/references/shader-workflow.md)
+[![License MIT](https://img.shields.io/badge/License-MIT-26845B?style=flat-square)](LICENSE)
+
+**为 AI 设计的矢量绘画引擎。**
+
+让 AI 用代码分层绘制插画，通过 CLI 查看效果，迭代画稿。
+人类也可以在 Nibelle Studio 中打开画稿，逐层拆开、逐笔查看，并导出 PNG。
+
+</div>
+
+---
+
+## 为什么使用 Nibelle
+
+Nibelle 在 SVG 的基础上加入了 **画笔** 和 **Shader** 等，尽可能使画稿简洁优雅，每一笔可解释、可编辑。一份 `.nibl` 画稿保留了图层、路径、画笔参数和 Shader。
+
+|                         只看线稿                          |                线稿、上色和高光                |
+|:-----------------------------------------------------:|:--------------------------------------:|
+| ![《朝颜》的眼部线稿，保留睫毛和虹膜、瞳孔的轮廓](docs/readme/eye-ink.png) | ![恢复上色和高光后的青绿色眼睛](docs/readme/eye.png) |
+
+## 画笔
+
+|             SVG 等宽描边              |                    加上笔压                    |               带有断墨效果的干铅笔                |
+|:---------------------------------:|:------------------------------------------:|:---------------------------------------:|
+| ![等宽的曲线](docs/readme/uniform.png) | ![轻落笔，逐渐加重，末端提尖](docs/readme/pressure.png) | ![带有纸纹和断墨的干铅笔笔迹](docs/readme/sweep.png) |
+
+这三笔的路径完全相同。路径记录线条位置和走向，画笔控制线条的粗细和着墨量。想让发梢收得更尖，可以只调末段的笔压，保留发丝原来的弧度。
+
+<details>
+<summary>如何画出一笔发丝</summary>
+
+```xml
+<path id="catch-line1" d="M746 -35 C932 224 1014 671 879 748"
+      fill="none" stroke="#774f44" stroke-width="1.3"
+      nib:brush="silk" nib:pressure="0:.05 .36:.16 .72:.93 .9:1 .973:.48 1:0"
+      data-paint-role="ink" opacity="0.67" nib:edgeBlur="0.42" />
+```
+
+在这条 Path 中，使用了名为 `silk` 的画笔。
+
+`nib:pressure` 中的 `.9:1` 表示画到九成时达到设定笔宽，`1:0` 表示到末端时笔宽收为零。
+
+</details>
+
+## Shader
+
+![红衣少女与睡莲，阳光穿过发梢，水面泛起涟漪](docs/readme/pond.webp)
+
+Shader（着色器）可以给画笔加纹理、给色面加材质、给图层加滤镜。除了内置效果，也可以用 WGSL 让 AI 自己写。
+
+|                        关闭对应的 Shader                        |                     开启对应的 Shader                     |
+|:----------------------------------------------------------:|:----------------------------------------------------:|
+| ![关闭发束逆光材质和光晕滤镜，发间保留白色光点](docs/readme/backlight-off.webp)  |  ![开启后，暖光透过发丝向四周散开](docs/readme/backlight-on.webp)   |
+| ![关闭水面折射滤镜和气泡材质，水圈中央保留底色和弧线](docs/readme/ripples-off.webp) | ![开启后，倒影随波纹弯曲，气泡下沿泛出蓝光](docs/readme/ripples-on.webp) |
+
+两组图只切换了 Shader。上面的光点在发间散出暖色光晕，下面的倒影随波纹弯曲，气泡下沿泛出蓝光。
+
+## 应用示例
+
+**临摹插画**是 Nibelle 的一种用法。项目附带的 [Skill](nibsvg-anime-redraw/SKILL.md) 指导 AI 分析参考图、分层作画，再用命令行工具（CLI）逐处对照原图，修正偏差。
+
+|                      原图                      |                Nibelle 临摹稿                |
+|:--------------------------------------------:|:-----------------------------------------:|
+| ![原图，白发少女手持玻璃花匣](docs/readme/reference.webp) | ![《朝颜》分层画稿的渲染结果](docs/readme/redraw.webp) |
+
+在 Studio 里载入原图后，按住「对比原图」即可核对细节
+
+## 快速开始
+
+> [!TIP]
+> 只看画稿可以跳过 CLI。在 [studio.html 文件页](redraw-demo/studio.html) 点击「Download raw file」，用支持 WebGPU 且已开启硬件加速的浏览器打开下载的文件。
+
+### 让 AI 从空白画布开始
+
+[构建好 CLI](#从源码构建-cli) 后，用能看图、读写文件和执行命令的 AI 编程助手打开仓库，试着这样说。
+
+> 参考仓库里的画笔和 CLI 文档，用 Nibelle 画一朵粉色睡莲。花、叶和水纹分层画。先渲染草稿看看构图，再补细节，最后给我 `.nibl` 画稿和 PNG 预览图。
+
+### 查看画稿，继续修改
+
+在 Nibelle Studio 中点击「打开文件」选择画稿。按 `V` 点选笔迹，按 `H` 平移画布。点击「绘制演示」，Nibelle Studio 会按当前图层顺序逐笔重绘。
+
+调整图层顺序或开关 Shader 只影响预览和导出的 PNG。要改原稿，可以接着告诉 AI。
+
+> 只把睡莲下方的水纹画淡一点，保留花瓣和荷叶。改完和上一版对照。
+
+---
+
+## 架构
+
+Nibelle Studio 和 CLI 共用一套基于 Rust 和 wgpu 的渲染器，绘制画稿需要硬件 GPU。
+
+| 操作                                         | 命令        |
+|--------------------------------------------|-----------|
+| 查看整图、局部或单个图层                               | `render`  |
+| 定位图层、笔迹和材质                                 | `inspect` |
+| 对照参考图或上一版，检查改动范围                           | `compare` |
+| 将 `scene.svg`、Shader 和素材打包成一份 `.nibsvg` 画稿 | `pack`    |
+
+### 从源码构建 CLI
+
+以 Windows x64 为例，安装 Rust 工具链和 Python 3.11 或更高版本，在仓库根目录用 PowerShell 7 运行以下命令。首次构建需要联网下载依赖。
+
+```powershell
+python renderer/build.py --native &&
+    python renderer/package_runtimes.py windows-x64
+```
+
+[内置画笔参数](nibsvg-anime-redraw/references/brushes.md)　[Shader 使用指南](nibsvg-anime-redraw/references/shader-workflow.md)　[命令行与构建](redraw-demo/cli/README.md)
+
+## 反馈与贡献
+
+欢迎提 Issue，欢迎通过 Pull Request 提交修改。
+
+## 开源协议
+
+项目代码采用 [MIT License](LICENSE)。渲染器的第三方依赖及其许可证见[第三方声明](renderer/gpu/THIRD-PARTY.txt)。
