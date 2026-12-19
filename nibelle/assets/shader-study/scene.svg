@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:nib="urn:nibelle:paint:2" id="sheet"
+     width="240" height="144" viewBox="0 0 240 144" data-nibelle-version="2" nib:effects="#proof">
+  <defs>
+    <nib:module id="candies" src="shaders/candies.wgsl"/>
+    <nib:module id="ink" src="shaders/ink.wgsl"/>
+    <nib:asset id="weave" src="assets/tip.png"/>
+    <nib:guide id="ribbon-flow" d="M14 123 Q51 100 90 120 T133 113"/>
+    <nib:layout id="SugarParams"><nib:param name="strength" type="f32" min="0" max="1" default="0.22"/></nib:layout>
+    <nib:program id="sugar-program" kind="material" module="#candies" fn="sugar" params="#SugarParams" abi="1"/>
+    <nib:program id="shade-program" kind="material" module="#candies" fn="shade" abi="1"/>
+    <nib:program id="pen-program" kind="texture" module="#ink" fn="fibre" abi="1"/>
+    <nib:program id="print-program" kind="effect" module="#ink" fn="proof_tint" abi="1"/>
+    <nib:material id="paper-dots" builtin="paper-dots@1"/>
+    <nib:material id="powder" program="#sugar-program" seed="39"><nib:set name="strength" value="0.34"/></nib:material>
+    <nib:material id="bands" program="#shade-program" guide="#ribbon-flow"/>
+    <nib:brushTexture id="dry" program="#pen-program" tip="#weave" seed="5"/>
+    <nib:preset id="fine-ink" extends="sys-pen" texture="#dry"/>
+    <nib:effect id="register" builtin="rgb-split@1"/>
+    <nib:effect id="warm" program="#print-program"/>
+    <nib:effect id="bend" builtin="refraction@1"/>
+    <nib:effectStack id="press"><nib:apply id="register-use" ref="#register"/></nib:effectStack>
+    <nib:effectStack id="glass-stack"><nib:apply id="bend-use" ref="#bend" source="#behind"/></nib:effectStack>
+    <nib:effectStack id="proof"><nib:apply id="warm-use" ref="#warm"/></nib:effectStack>
+  </defs>
+  <g id="behind" aria-label="底纸与糖果" data-layer-open="true">
+    <nib:paintLayer id="paper" aria-label="网点纸" x="0" y="0" width="240" height="144" fill="#f6e7cf" nib:material="#paper-dots"/>
+    <path id="grid" fill="none" stroke="#bc9990" stroke-width="2" d="M150 18V124 M162 18V124 M174 18V124 M186 18V124 M198 18V124 M210 18V124"/>
+    <g id="bonbons" aria-label="局部套印" nib:effects="#press" data-layer-open="true">
+      <path id="rose" aria-label="玫瑰糖" fill="#e99899" nib:material="#powder" d="M20 88Q12 72 36 54Q46 45 52 29Q57 47 80 69Q93 88 73 95Q40 107 20 88Z"/>
+      <path id="mint" aria-label="薄荷糖" fill="#97ccad" nib:material="#powder" d="M73 91Q68 80 88 63Q96 56 101 41Q107 55 124 75Q136 91 117 98Q92 106 73 91Z"/>
+    </g>
+    <g id="ribbon" aria-label="缎带材质" nib:material="#bands">
+      <path fill="#b37f91" d="M16 113Q60 103 114 111L128 125Q65 118 16 130Z"/>
+    </g>
+  </g>
+  <rect id="wall" aria-label="取样罐壁" nib:effects="#glass-stack" x="146" y="31" width="65" height="77" rx="14" fill="white"/>
+  <path id="rim" aria-label="罐口前沿" fill="none" stroke="#745664" stroke-width="3" d="M144 34Q177 21 213 34Q180 47 144 34Z"/>
+  <path id="stroke" aria-label="干笔中心线" fill="none" stroke="#5b4051" stroke-width="4.5" nib:brush="fine-ink" nib:pressure="0:.3 .35:1 .8:.7 1:.2" d="M18 20Q47 9 78 17T127 15"/>
+</svg>

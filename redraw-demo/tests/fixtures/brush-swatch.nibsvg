@@ -1,8 +1,0 @@
-<svg data-nibsvg-version="1" xmlns="http://www.w3.org/2000/svg" xmlns:nib="urn:nibsvg:brush:1" width="300" height="80" viewBox="0 0 300 80">
-  <title>干铅笔 · 单笔独立样例</title>
-  <defs><nib:preset id="pencil" wander=".9" stride="20" roughness=".35" grain="3" bias=".5" variation=".25" dryness=".85" flow=".8"/></defs>
-  <path id="sweep" fill="none" stroke="#674454" stroke-width="5"
-        d="M12 61 C65 67 97 12 148 22 S236 68 288 12"
-        nib:brush="pencil" nib:seed="47" nib:pressure="0:0 .2:.86 .55:1 .85:.6 1:0"
-        nib:gaps=".71:.728"/>
-</svg>

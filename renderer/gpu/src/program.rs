@@ -1,4 +1,8 @@
-use crate::{geometry::Result, package::NS, Scene};
+use crate::{
+    geometry::Result,
+    package::{NS, VERSION, VERSION_ATTR},
+    Scene,
+};
 use roxmltree::{Document, Node};
 use serde::Serialize;
 use std::{
@@ -72,12 +76,10 @@ fn ident(s: &str) -> bool {
         && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
         && !s.as_bytes()[0].is_ascii_digit()
 }
-fn declared_inputs(program: Node, format: Option<&str>) -> Result<Vec<NamedInput>> {
+fn declared_inputs(program: Node) -> Result<Vec<NamedInput>> {
     let id = attr(program, "id")?;
     let abi = program.attribute("abi").unwrap_or("1");
-    if !matches!(abi, "1" | "2")
-        || abi == "2" && (format != Some("2") || program.attribute("kind") != Some("effect"))
-    {
+    if !matches!(abi, "1" | "2") || abi == "2" && program.attribute("kind") != Some("effect") {
         return Err(format!("{id}: 不支持的格式、程序类型或 ABI {abi}"));
     }
     let mut inputs = Vec::<NamedInput>::new();
@@ -127,7 +129,7 @@ fn bind_inputs(binding: &mut Binding, apply: Node, scene: &Scene) -> Result<()> 
         }
         let id = attr(el, "ref")
             .and_then(reference)
-            .map_err(|e| format!("{address}: 输入 {name} · {e}"))?;
+            .map_err(|e| format!("{address}: 输入 {name} / {e}"))?;
         let source = scene
             .ids
             .get(id)
@@ -585,7 +587,7 @@ fn build<'a>(
         offset + raw_size,
         &unavailable,
     )
-    .map_err(|e| format!("{id} · {e}"))?;
+    .map_err(|e| format!("{id} / {e}"))?;
     let storage = if kind == "texture" {
         "fn nib_word(i:u32)->f32{return bitcast<f32>(indices[i]);}"
     } else {
@@ -712,6 +714,9 @@ impl Library {
         }) {
             return Ok(lib);
         }
+        if doc.root_element().attribute(VERSION_ATTR) != Some(VERSION) {
+            return Err(format!("Nibelle 扩展需要 {VERSION_ATTR}=\"{VERSION}\""));
+        }
         let mut ids = HashMap::new();
         for n in doc.descendants().filter(|n| n.is_element()) {
             for (child, parent) in [("bind", "apply"), ("input", "program")] {
@@ -733,8 +738,7 @@ impl Library {
             .descendants()
             .filter(|n| n.has_tag_name((NS, "program")))
         {
-            let inputs =
-                declared_inputs(program, doc.root_element().attribute("data-nibsvg-version"))?;
+            let inputs = declared_inputs(program)?;
             if !inputs.is_empty() {
                 let module = attr(program, "module")?;
                 let file = ids
@@ -868,7 +872,7 @@ impl Library {
                 let el = *ids.get(id).ok_or_else(|| format!("找不到 {r}"))?;
                 if !lib.instances.contains_key(id) {
                     let b =
-                        build_instance(el, kind).map_err(|e| format!("{owner}@{slot} · {e}"))?;
+                        build_instance(el, kind).map_err(|e| format!("{owner}@{slot} / {e}"))?;
                     lib.instances.insert(id.to_owned(), b);
                 }
                 let mut binding = lib.instances[id].clone();

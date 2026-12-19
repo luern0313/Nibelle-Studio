@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:nib="urn:nibelle:paint:2" data-nibelle-version="2" width="1042" height="96" viewBox="0 0 1042 96">
+  <defs>
+    <linearGradient id="ink"><stop stop-color="#d74739"/><stop offset="1" stop-color="#406ebd"/></linearGradient>
+    <clipPath id="cut"><rect x="5" y="6" width="1029" height="81" rx="9"/></clipPath>
+    <mask id="light" maskUnits="userSpaceOnUse" x="0" y="0" width="1042" height="96">
+      <rect x="6" y="4" width="1029" height="90" fill="#aaa"/>
+    </mask>
+  </defs>
+  <g id="art" clip-path="url(#cut)">
+    <path id="base" d="M10 10 H1035 V83 H10 Z" fill="#dae5f3" nib:edgeProfile="0:0 .45:0 .51:1 1:0"/>
+    <g id="marks" mask="url(#light)">
+      <path id="arcs" d="M15 63 a24 18 15 0 1 52 -24 L1029 55" fill="none" stroke="url(#ink)" stroke-width="7" stroke-dasharray="11 5 4" stroke-dashoffset="-2" stroke-linecap="round"/>
+      <path id="solid" d="M990 80 Q1018 3 1040 17" fill="none" stroke="url(#ink)" stroke-width="4"/>
+    </g>
+    <path id="accent" d="M940 66 Q999 40 1041 62" fill="none" stroke="#583446" nib:brush="sys-contour" stroke-width="5" nib:alphaTo="#base"/>
+  </g>
+</svg>

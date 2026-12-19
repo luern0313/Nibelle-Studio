@@ -1,7 +1,7 @@
 use crate::{
     geometry::opacity,
     output::write_png_paced,
-    package::{Artwork, NS},
+    package::{Artwork, NS, VERSION, VERSION_ATTR},
     render_pacer::RenderPacer,
     Renderer, Scene, ViewState,
 };
@@ -143,8 +143,8 @@ impl GpuDrawing {
             files: Default::default(),
         })
     }
-    pub fn open(bytes: &[u8]) -> Result<GpuDrawing, JsValue> {
-        Self::from_artwork(Artwork::from_bytes(bytes).map_err(js_error)?)
+    pub fn open(name: &str, bytes: &[u8]) -> Result<GpuDrawing, JsValue> {
+        Self::from_artwork(Artwork::from_bytes(name.as_ref(), bytes).map_err(js_error)?)
     }
     pub fn swatch(&self, address: &str) -> Result<GpuDrawing, JsValue> {
         Ok(Self {
@@ -202,7 +202,7 @@ impl GpuDrawing {
             definitions(&self.artwork.xml, &keep).map_err(js_error)?
         };
         let xml = format!(
-            r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:nib="urn:nibsvg:paint:2" width="{width}" height="{height}" viewBox="0 0 {width} {height}" data-nibsvg-version="2">{defs}{body}</svg>"#
+            r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:nib="{NS}" width="{width}" height="{height}" viewBox="0 0 {width} {height}" {VERSION_ATTR}="{VERSION}">{defs}{body}</svg>"#
         );
         Ok(Self {
             scene: Scene::parse_resources(&xml, &self.artwork.files).map_err(js_error)?,

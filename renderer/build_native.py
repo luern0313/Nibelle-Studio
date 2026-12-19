@@ -1,7 +1,7 @@
 """在 Windows 的独立 GNU 工具链中预热或构建五个平台的原生 CLI。
 
 python -B renderer/build_native.py prepare        离线预热并运行 Windows 探针
-python -B renderer/build_native.py build          构建到 %TEMP%/nibsvg-gpu-dev/native-release/target
+python -B renderer/build_native.py build          构建到 %TEMP%/nibelle-engine-dev/native-release/target
 python -B renderer/build_native.py build --stage  发布时构建、校验并更新两处 bin
 """
 import argparse
@@ -15,7 +15,7 @@ import subprocess
 import sys
 import tempfile
 
-from build import DEMO, SKILL, platform_name, remapped_cargo_env, stage_native_support
+from build import APP, SKILL, platform_name, remapped_cargo_env, stage_native_support
 
 
 GPU = Path(__file__).resolve().parent / "gpu"
@@ -47,11 +47,11 @@ def warm_manifest(work):
     bins = project / "src/bin"
     bins.mkdir(parents=True, exist_ok=True)
     manifest = (GPU / "Cargo.toml").read_text(encoding="utf-8")
-    manifest = manifest.replace("[lib]\n", '[lib]\nname = "nibsvg_probe_lib"\n', 1)
+    manifest = manifest.replace("[lib]\n", '[lib]\nname = "nibelle_probe_lib"\n', 1)
     write_if_changed(project / "Cargo.toml", manifest.encode("utf-8"))
     write_if_changed(project / "Cargo.lock", (GPU / "Cargo.lock").read_bytes())
     write_if_changed(project / "src/lib.rs", b"")
-    write_if_changed(bins / "nibsvg-link-probe.rs", PROBE.encode("utf-8"))
+    write_if_changed(bins / "nibelle-link-probe.rs", PROBE.encode("utf-8"))
     return project / "Cargo.toml"
 
 
@@ -75,12 +75,12 @@ def target_env(base, kit, toolchain, work, target):
     if "linux" in target:
         arch = target.split("-")[0]
         linker = work / f"{arch}-linux.cmd"
-        command = f'@"%NIBSVG_PYTHON%" -B "%NIBSVG_ZIG_LINK%" {arch}-linux-gnu.2.28 %*\r\n'
+        command = f'@"%NIBELLE_PYTHON%" -B "%NIBELLE_ZIG_LINK%" {arch}-linux-gnu.2.28 %*\r\n'
         write_if_changed(linker, command.encode("ascii"))
         env[prefix + "_LINKER"] = str(linker)
-        env["NIBSVG_PYTHON"] = sys.executable
-        env["NIBSVG_ZIG_LINK"] = str(Path(__file__).with_name("zig_link.py").resolve())
-        env["NIBSVG_ZIG"] = str(kit / "zig-tools/ziglang/zig.exe")
+        env["NIBELLE_PYTHON"] = sys.executable
+        env["NIBELLE_ZIG_LINK"] = str(Path(__file__).with_name("zig_link.py").resolve())
+        env["NIBELLE_ZIG"] = str(kit / "zig-tools/ziglang/zig.exe")
         env["ZIG_GLOBAL_CACHE_DIR"] = str(work / "zig-cache")
         env["ZIG_LOCAL_CACHE_DIR"] = str(work / "zig-local")
     elif "darwin" in target:
@@ -144,7 +144,7 @@ def stage_binaries(candidates, directories):
     installed = []
     with ExitStack() as temps:
         for target, source, digest in candidates:
-            filename = "nibsvg.exe" if target == HOST else "nibsvg"
+            filename = "nibelle.exe" if target == HOST else "nibelle"
             for base in directories:
                 dest = base / platform_name(target) / filename
                 dest.parent.mkdir(parents=True, exist_ok=True)
@@ -175,7 +175,7 @@ def stage_binaries(candidates, directories):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("action", choices=["prepare", "build"], help="prepare 编译独立 wgpu 探针，build 编译 CLI 到私有缓存")
-    parser.add_argument("--kit", type=Path, default=Path(tempfile.gettempdir()) / "nibsvg-gpu-dev")
+    parser.add_argument("--kit", type=Path, default=Path(tempfile.gettempdir()) / "nibelle-engine-dev")
     parser.add_argument("--stage", action="store_true", help="将全部已校验的正式程序同步到 skill 和 CLI 的 bin")
     args = parser.parse_args()
     if args.stage and args.action != "build":
@@ -194,7 +194,7 @@ def main():
     if prepare:
         seed_registry(kit, cargo_home)
     manifest = warm_manifest(work) if prepare else GPU / "Cargo.toml"
-    binary = "nibsvg-link-probe" if prepare else "nibsvg-gpu"
+    binary = "nibelle-link-probe" if prepare else "nibelle-engine"
     candidates = []
     for target in TARGETS:
         print(f"构建 {target} / {binary}", flush=True)
@@ -207,7 +207,7 @@ def main():
             subprocess.run([file, *([] if prepare else ["capabilities", "--json"])], cwd=work, check=True)
     if args.stage:
         stage_native_support()
-        stage_binaries(candidates, (SKILL / "bin", DEMO / "cli/bin"))
+        stage_binaries(candidates, (SKILL / "bin", APP / "cli/bin"))
 
 
 if __name__ == "__main__":

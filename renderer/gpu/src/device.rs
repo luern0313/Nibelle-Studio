@@ -125,7 +125,7 @@ fn texture(binding: u32) -> w::BindGroupLayoutEntry {
 }
 pub(crate) fn image(device: &w::Device, width: u32, height: u32) -> Image {
     let texture = device.create_texture(&w::TextureDescriptor {
-        label: Some("NibSVG pigment"),
+        label: Some("Nibelle Engine pigment"),
         size: w::Extent3d {
             width,
             height,
@@ -189,7 +189,7 @@ fn paint_pipeline(
         _ => factors(One, One),
     };
     device.create_render_pipeline(&w::RenderPipelineDescriptor {
-        label: Some("NibSVG paint"),
+        label: Some("Nibelle Engine paint"),
         layout: Some(layout),
         vertex: w::VertexState {
             module: render,
@@ -235,7 +235,7 @@ impl Renderer {
         let (device, queue) = adapter
             .request_device(
                 &w::DeviceDescriptor {
-                    label: Some("NibSVG"),
+                    label: Some("Nibelle Engine"),
                     required_features: w::Features::empty(),
                     required_limits: limits,
                     memory_hints: w::MemoryHints::MemoryUsage,
@@ -285,7 +285,7 @@ impl Renderer {
         });
         let pipelines = std::array::from_fn(|i| paint_pipeline(&device, &layout, &render, i));
         let brush = device.create_compute_pipeline(&w::ComputePipelineDescriptor {
-            label: Some("NibSVG brush coverage"),
+            label: Some("Nibelle Engine brush coverage"),
             layout: None,
             module: &brush_shader,
             entry_point: Some("sample"),
@@ -343,7 +343,7 @@ impl Renderer {
             include_str!("brush.wgsl").replace("// NIB_TEXTURE", hook)
         );
         let module = self.device.create_shader_module(w::ShaderModuleDescriptor {
-            label: Some("NibSVG brush texture"),
+            label: Some("Nibelle Engine brush texture"),
             source: w::ShaderSource::Wgsl(src.into()),
         });
         self.device
@@ -455,7 +455,7 @@ impl Renderer {
                         code
                     );
                     let module = self.device.create_shader_module(w::ShaderModuleDescriptor {
-                        label: Some("NibSVG artwork"),
+                        label: Some("Nibelle Engine artwork"),
                         source: w::ShaderSource::Wgsl(src.into()),
                     });
                     paint_pipeline(&self.device, &self.layout, &module, mode)
@@ -474,7 +474,7 @@ impl Renderer {
                 return Err("笔刷采样区超出设备上限".into());
             }
             let result = buffers.hold(self.device.create_buffer(&w::BufferDescriptor {
-                label: Some("NibSVG coverage"),
+                label: Some("Nibelle Engine coverage"),
                 size,
                 mapped_at_creation: false,
                 usage: w::BufferUsages::STORAGE,
@@ -734,7 +734,7 @@ impl Renderer {
             (width * 4).div_ceil(w::COPY_BYTES_PER_ROW_ALIGNMENT) * w::COPY_BYTES_PER_ROW_ALIGNMENT;
         let mut readback = DrawBuffers::default();
         let buffer = readback.hold(self.device.create_buffer(&w::BufferDescriptor {
-            label: Some("NibSVG final readback"),
+            label: Some("Nibelle Engine final readback"),
             size: stride as u64 * height as u64,
             mapped_at_creation: false,
             usage: w::BufferUsages::COPY_DST | w::BufferUsages::MAP_READ,

@@ -5,19 +5,19 @@ node_modules/
 __pycache__/
 *.pyc
 /renderer/gpu/target/
-/redraw-demo/tests/nibsvg-workspace-test-*/
+/app/tests/nibelle-workspace-test-*/
 
 # 平台构建产物，保留 bin 根目录的启动脚本
-/redraw-demo/cli/bin/windows-*/
-/redraw-demo/cli/bin/linux-*/
-/redraw-demo/cli/bin/macos-*/
-/nibsvg-anime-redraw/bin/windows-*/
-/nibsvg-anime-redraw/bin/linux-*/
-/nibsvg-anime-redraw/bin/macos-*/
+/app/cli/bin/windows-*/
+/app/cli/bin/linux-*/
+/app/cli/bin/macos-*/
+/nibelle/bin/windows-*/
+/nibelle/bin/linux-*/
+/nibelle/bin/macos-*/
 
 # Python 评估工具和离线依赖包
-/redraw-demo/cli/runtime/nibsvg.pyz
-/nibsvg-anime-redraw/runtime/nibsvg.pyz
-/redraw-demo/cli/runtime/*/analysis.zip
-/nibsvg-anime-redraw/runtime/*/analysis.zip
-/nibsvg-anime-redraw/runtime/*/analysis.zip.tmp
+/app/cli/runtime/nibelle.pyz
+/nibelle/runtime/nibelle.pyz
+/app/cli/runtime/*/analysis.zip
+/nibelle/runtime/*/analysis.zip
+/nibelle/runtime/*/analysis.zip.tmp

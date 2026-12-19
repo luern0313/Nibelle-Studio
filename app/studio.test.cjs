@@ -1,0 +1,136 @@
+const {test}=require("node:test"),assert=require("node:assert/strict");
+const path=require("node:path"),{pathToFileURL}=require("node:url"),fs=require("node:fs");
+const {chromium}=require("playwright"),{launchOptions}=require("./render_png.cjs");
+test("offline Studio: opening, zoom, PNG export, native compositing and brush coordinates",async()=>{
+  const browser=await chromium.launch(launchOptions());
+  try{
+    const page=await browser.newPage({viewport:{width:1200,height:800},deviceScaleFactor:1});
+    await require("./tests/gpu-view.cjs").installGPUReadback(page);
+    const errors=[];page.on("pageerror",e=>errors.push(e.message));
+    await page.goto(pathToFileURL(path.join(__dirname,"studio.html")).href);
+    assert.equal(await page.getByRole("tab").count(),0);
+    assert(await page.locator("#emptyState").isVisible());
+    assert(await page.locator("#export").isDisabled());
+    assert.equal(await page.locator("#demo").count(),0);
+    const drawing=path.join(__dirname,"tests/fixtures/layered-geometry.svg");
+    await page.locator("#file").setInputFiles(drawing);
+    await page.waitForFunction(()=>document.getElementById("status").textContent.startsWith("已渲染"));
+    assert.equal(await page.locator("#filename").textContent(),path.basename(drawing));
+    assert.equal(await page.locator("#pens").textContent(),"2");
+    const fitZoom=await page.locator("#zoom").textContent();
+    await page.locator("#plus").click();
+    await page.waitForFunction(old=>document.getElementById("zoom").textContent!==old,fitZoom);
+    const paper=page.locator("#paper"),origin=await paper.evaluate(e=>e.style.transform);
+    const stage=await page.locator("#stage").boundingBox();
+    await page.mouse.move(stage.x+110,stage.y+75);await page.mouse.down();await page.mouse.move(stage.x+161,stage.y+86,{steps:3});await page.mouse.up();
+    await page.waitForFunction(old=>document.getElementById("paper").style.transform!==old,origin);
+    await page.locator("#stage").press("ArrowRight");await page.locator("#fit").click();
+    await page.waitForFunction(fit=>document.getElementById("zoom").textContent===fit,fitZoom);
+    const sample=path.join(__dirname,"tests/fixtures/brush-swatch.svg");
+    await page.locator("#file").setInputFiles(sample);
+    await page.waitForFunction(()=>document.getElementById("filename").textContent==="brush-swatch.svg");
+    assert.equal(await page.locator("#pens").textContent(),"1");
+    const compareReference=page.getByRole("button",{name:"对比原图"});
+    const referenceView=page.locator("#referenceView");
+    assert(await compareReference.isDisabled());
+    const referencePNG=await page.evaluate(()=>{
+      const image=document.createElement("canvas");
+      image.width=300;
+      image.height=80;
+      const ctx=image.getContext("2d");
+      ctx.fillStyle="#d99667";
+      ctx.fillRect(0,0,image.width,image.height);
+      return image.toDataURL().split(",")[1];
+    });
+    const chooseReference=page.waitForEvent("filechooser");
+    await page.getByRole("button",{name:"打开原图"}).click();
+    await (await chooseReference).setFiles({name:"reference.png",mimeType:"image/png",buffer:Buffer.from(referencePNG,"base64")});
+    await page.waitForFunction(()=>!document.getElementById("compareReference").disabled);
+    assert(!(await referenceView.isVisible()));
+    await compareReference.hover();
+    await page.mouse.down();
+    assert(await referenceView.isVisible());
+    assert(!(await page.locator("#motion").isVisible()));
+    const referenceBounds=await referenceView.boundingBox();
+    const paperBounds=await paper.boundingBox();
+    for(const edge of ["x","y","width","height"])assert(Math.abs(referenceBounds[edge]-paperBounds[edge])<.5);
+    await page.mouse.move(stage.x+110,stage.y+75);
+    await page.mouse.up();
+    assert(!(await referenceView.isVisible()));
+    assert(await page.locator("#motion").isVisible());
+    await compareReference.focus();
+    await page.keyboard.down("Space");
+    assert.equal(await compareReference.getAttribute("aria-pressed"),"true");
+    await page.keyboard.up("Space");
+    assert.equal(await compareReference.getAttribute("aria-pressed"),"false");
+    await page.keyboard.down("Space");
+    await page.evaluate(()=>window.dispatchEvent(new Event("blur")));
+    assert(!(await referenceView.isVisible()));
+    await page.keyboard.up("Space");
+    await page.locator("#file").setInputFiles({name:"bad.svg",mimeType:"application/xml",buffer:Buffer.from("<broken>")});
+    await page.waitForFunction(()=>!document.getElementById("toast").hidden);
+    assert.equal(await page.locator("#filename").innerText(),"brush-swatch.svg");
+    await page.locator("#export").click();await page.locator("#ratio").selectOption("2");
+    const wait=page.waitForEvent("download");await page.locator("#save").click();const download=await wait;
+    assert.equal(download.suggestedFilename(),"brush-swatch@2x.png");const file=await download.path();
+    const png=fs.readFileSync(file);assert.equal(png.readUInt32BE(16),600);assert.equal(png.readUInt32BE(20),160);
+    const drop=await page.evaluateHandle(svg=>{
+      const transfer=new DataTransfer();
+      transfer.items.add(new File([svg],"drop-test.svg",{type:"image/svg+xml"}));
+      return transfer;
+    },fs.readFileSync(sample,"utf8"));
+    await page.locator("#stage").dispatchEvent("drop",{dataTransfer:drop});
+    await page.waitForFunction(()=>document.getElementById("filename").textContent==="drop-test.svg");
+    await drop.dispose();
+    const checks=await page.evaluate(async()=>{
+      const wrap=body=>'<svg xmlns="http://www.w3.org/2000/svg" xmlns:nib="urn:nibelle:paint:2" data-nibelle-version="2" viewBox="0 0 100 40">'+body+'</svg>';
+      async function make(body,scale=1){return (await gpuImage(wrap(body),scale)).getContext("2d")}
+      const pixel=(ctx,x,y)=>[...ctx.getImageData(x,y,1,1).data];
+      const nib='<defs><nib:preset id="p" flow="1"/></defs>';
+      const stroke=(extra="")=>'<path id="a" d="M4 20H96" nib:brush="p" stroke="#123456" fill="none" stroke-width="8" '+extra+'/>';
+      const grad=await make('<defs><linearGradient id="r"><stop stop-color="red"/><stop offset="1" stop-color="blue"/></linearGradient></defs><rect x="10" y="5" width="80" height="30" fill="url(#r)"/>');
+      const mask=await make('<defs><linearGradient id="alpha"><stop stop-color="black"/><stop offset="1" stop-color="white"/></linearGradient><mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="40"><rect width="100" height="40" fill="url(#alpha)"/></mask></defs>'+nib+'<g mask="url(#m)">'+stroke()+'</g>');
+      const group=await make(nib+'<g opacity=".5">'+stroke()+'<rect x="46" y="16" width="8" height="8" fill="red"/></g>');
+      const clip=await make('<defs><clipPath id="clip"><circle cx="40" cy="20" r="12"/><circle cx="55" cy="20" r="12"/></clipPath></defs>'+nib+'<g clip-path="url(#clip)">'+stroke()+'</g>');
+      // The opacity check compares ink across the width of the mark. Isolate it from the preset's soft edge.
+      const faded=await make(nib+stroke('nib:edgeBlur="0" nib:ink="0:1 .35:1 1:.2"')),full=await make(nib+stroke('nib:edgeBlur="0"'));
+      const dry=nib+stroke('nib:gaps=".45:.55" nib:dryness=".6" nib:tooth=".6" nib:seed="17"');
+      const a=await make(dry),b=await make(dry),big=await make(dry,4);
+      const cut=await make(nib+stroke('nib:start="cut"')),blunt=await make(nib+stroke('nib:start="blunt"'));
+      return {gradient:[pixel(grad,13,19),pixel(grad,84,19)],mask:[pixel(mask,8,20)[3],pixel(mask,90,20)[3]],
+        group:pixel(group,49,19),clip:[pixel(clip,5,20)[3],pixel(clip,48,20)[3]],
+        fade:[pixel(faded,85,20)[3],pixel(faded,85,17)[3],pixel(full,85,17)[3]],
+        gap:[pixel(a,50,20)[3],pixel(big,200,80)[3]],same:a.canvas.toDataURL()===b.canvas.toDataURL(),
+        caps:[pixel(cut,2,20)[3],pixel(blunt,2,20)[3]]};
+    });
+    assert(checks.gradient[0][0]>230&&checks.gradient[1][2]>230);
+    assert(checks.mask[0]<35&&checks.mask[1]>220,JSON.stringify(checks));
+    assert(checks.group[0]>248&&Math.abs(checks.group[3]-128)<2);
+    assert.deepEqual(checks.clip,[0,255]);assert.deepEqual(checks.gap,[0,0]);assert(checks.same);
+    assert(checks.fade[0]>50&&checks.fade[0]<115&&Math.abs(checks.fade[0]-checks.fade[1])<3&&checks.fade[2]===255,JSON.stringify(checks.fade));
+    assert.deepEqual(checks.caps,[0,255]);
+    const sidebar=page.locator("#aside"),resizeHandle=page.getByRole("separator",{name:"调整侧边栏宽度"});
+    const width=()=>sidebar.evaluate(element=>Math.round(element.getBoundingClientRect().width));
+    assert.equal(await width(),344);
+    const handle=await resizeHandle.boundingBox();
+    const handleX=handle.x+handle.width/2,handleY=handle.y+handle.height/2;
+    await page.mouse.move(handleX,handleY);
+    await page.mouse.down();
+    await page.mouse.move(handleX-72,handleY,{steps:4});
+    await page.mouse.up();
+    assert.equal(await width(),416);
+    assert.equal(await resizeHandle.getAttribute("aria-valuenow"),"416");
+    await resizeHandle.press("ArrowRight");
+    assert.equal(await width(),400);
+    await page.locator("#hide").click();
+    await page.locator("#info").click();
+    assert.equal(await width(),400);
+    await page.setViewportSize({width:360,height:700});await page.waitForFunction(()=>document.getElementById("aside").hidden);
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await page.locator("#info").click();assert(await sidebar.isVisible());
+    assert.equal(await width(),324);
+    await resizeHandle.press("ArrowRight");
+    assert.equal(await width(),308);
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close()}
+});

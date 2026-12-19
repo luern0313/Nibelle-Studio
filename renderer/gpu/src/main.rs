@@ -3,8 +3,9 @@ mod payload;
 #[cfg(not(target_arch = "wasm32"))]
 mod native {
     use clap::{ArgAction, Parser, Subcommand};
-    use nibsvg_gpu::{
+    use nibelle_engine::{
         output::{write_png, Output, Selection},
+        package::{self, Artwork},
         Renderer, Scene,
     };
     use serde::Deserialize;
@@ -17,8 +18,8 @@ mod native {
 
     #[derive(Parser)]
     #[command(
-        name = "nibsvg",
-        about = "NibSVG 临摹命令",
+        name = "nibelle",
+        about = "Nibelle CLI",
         after_help = "图像评估命令：ref（参考裁片）、compare（对照与指标）、diagnose（笔路测量）。子命令支持 --help。"
     )]
     struct Cli {
@@ -193,8 +194,8 @@ mod native {
         })
     }
     async fn job(gpu: Option<&Renderer>, j: Job) -> Result<Value, String> {
+        let artwork = Artwork::open(&j.source)?;
         let source = fs::canonicalize(&j.source).map_err(|e| e.to_string())?;
-        let artwork = nibsvg_gpu::package::Artwork::open(&source)?;
         let scene = artwork.scene()?;
         if j.op == "inspect" {
             return scene.inspect(j.region, j.objects);
@@ -326,7 +327,7 @@ mod native {
     }
     async fn open_gpu() -> Result<Renderer, String> {
         if matches!(
-            std::env::var("NIBSVG_TEST_BACKEND").as_deref(),
+            std::env::var("NIBELLE_TEST_BACKEND").as_deref(),
             Ok("none" | "canvas")
         ) {
             return Err("GPU 不可用，无法渲染".into());
@@ -359,7 +360,7 @@ mod native {
             Command::Capabilities { .. } => {
                 println!(
                     "{}",
-                    json!({"format":2,"abi":2,"supportedAbis":[1,2],"maxFilterInputs":nibsvg_gpu::package::MAX_INPUTS,"renderer":"wgpu","requiresHardwareGpu":true,"parameterTypes":["f32","i32","u32","bool","vec2f","vec3f","vec4f","color"],"builtins":["dry-fibre@1","paper-dots@1","sugar-grain@1","gaussian-blur@1","luma-halftone@1","rgb-split@1","ink-offset@1","glitch@1","refraction@1"],"slots":["texture","material","paintLayer","effect","backdrop","adjustmentLayer"],"debug":["before","after","alpha","delta","guide"]})
+                    json!({"format":2,"abi":2,"supportedAbis":[1,2],"maxFilterInputs":package::MAX_INPUTS,"renderer":"wgpu","requiresHardwareGpu":true,"parameterTypes":["f32","i32","u32","bool","vec2f","vec3f","vec4f","color"],"builtins":["dry-fibre@1","paper-dots@1","sugar-grain@1","gaussian-blur@1","luma-halftone@1","rgb-split@1","ink-offset@1","glitch@1","refraction@1"],"slots":["texture","material","paintLayer","effect","backdrop","adjustmentLayer"],"debug":["before","after","alpha","delta","guide"]})
                 );
                 return Ok(());
             }
@@ -373,7 +374,10 @@ mod native {
                     if !root.is_dir() {
                         return Err("--draft 需要目录".into());
                     }
-                    let artwork = nibsvg_gpu::package::Artwork::open(&draft)?;
+                    if !package::is_package_path(&out) {
+                        return Err("pack --out 需要 .nibl 扩展名".into());
+                    }
+                    let artwork = Artwork::open(&draft)?;
                     artwork.protect(&draft, &out)?;
                     let scene = artwork.scene()?;
                     let image = if preview {
@@ -390,7 +394,7 @@ mod native {
             }
             Command::Check { input, gpu, .. } => {
                 let path = input.path();
-                let artwork = nibsvg_gpu::package::Artwork::open(&path).map_err(|e| (1, e))?;
+                let artwork = Artwork::open(&path).map_err(|e| (1, e))?;
                 let scene = artwork.scene().map_err(|e| (1, e))?;
                 if gpu {
                     let dev = open_gpu().await.map_err(|e| (75, e))?;
@@ -409,7 +413,7 @@ mod native {
                 out,
             } => {
                 let path = input.path();
-                let art = nibsvg_gpu::package::Artwork::open(&path).map_err(|e| (1, e))?;
+                let art = Artwork::open(&path).map_err(|e| (1, e))?;
                 art.protect(&path, &out).map_err(|e| (1, e))?;
                 let scene = art
                     .scene()
@@ -429,7 +433,7 @@ mod native {
                 out,
             } => {
                 let source = input.path();
-                let artwork = nibsvg_gpu::package::Artwork::open(&source).map_err(|e| (1, e))?;
+                let artwork = Artwork::open(&source).map_err(|e| (1, e))?;
                 if let Some(out) = &out {
                     artwork.protect(&source, out).map_err(|e| (1, e))?;
                 }
@@ -624,7 +628,7 @@ mod native {
             .parent()
             .and_then(Path::parent)
             .ok_or("无效 skill 路径")?;
-        let script = root.join("runtime/nibsvg.pyz");
+        let script = root.join("runtime/nibelle.pyz");
         let payload = super::payload::open(arch, "analysis")?;
         let bundled = payload.as_ref().map(|d| {
             d.path().join(if cfg!(windows) {

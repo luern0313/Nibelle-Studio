@@ -33,7 +33,7 @@ def main():
     with TemporaryDirectory() as tmp:
         response = Path(tmp) / "zig.rsp"
         response.write_text("\n".join(lines), encoding="utf-8")
-        zig = os.environ["NIBSVG_ZIG"]
+        zig = os.environ["NIBELLE_ZIG"]
         env = os.environ.copy()
         if replay:
             # Zig 0.14 的 cc 驱动拒收 A53 勘误参数，其配套的 ELF LLD 支持此参数。

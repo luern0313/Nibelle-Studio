@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:nib="urn:nibelle:paint:2"
+     id="sheet" aria-label="海港双窗" data-nibelle-version="2" width="1120" height="256" viewBox="0 0 1120 256">
+  <defs>
+    <nib:module id="tone-module" src="shaders/tone.wgsl"/>
+    <nib:module id="glass-module" src="shaders/glass.wgsl"/>
+    <nib:program id="tone-program" kind="effect" abi="1" module="#tone-module" fn="warm_ink"/>
+    <nib:program id="glass-program" kind="effect" abi="2" module="#glass-module" fn="read_glass" radius="14">
+      <nib:input name="scenery" label="景物"/>
+      <nib:input name="ripple" label="波纹" required="false"/>
+    </nib:program>
+    <nib:effect id="warm" label="暖墨调色" program="#tone-program"/>
+    <nib:effect id="glass" label="波纹玻璃" program="#glass-program"/>
+    <nib:effectStack id="sea-stack"><nib:apply id="sea-grade" ref="#warm"/></nib:effectStack>
+    <nib:effectStack id="hull-stack"><nib:apply id="hull-grade" ref="#warm"/></nib:effectStack>
+    <nib:effectStack id="west-stack">
+      <nib:apply id="west-bend" ref="#glass">
+        <nib:bind name="ripple" ref="#tide-map"/>
+        <nib:bind name="scenery" ref="#day-coast"/>
+      </nib:apply>
+    </nib:effectStack>
+    <nib:effectStack id="east-stack">
+      <nib:apply id="east-bend" ref="#glass">
+        <nib:bind name="scenery" ref="#night-coast"/>
+      </nib:apply>
+    </nib:effectStack>
+    <mask id="sun-path" mask-type="alpha" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse"
+          x="0" y="0" width="1120" height="256">
+      <rect x="440" y="136" width="256" height="84" fill="white"/>
+      <rect x="696" y="136" width="80" height="84" fill="white" opacity=".5"/>
+    </mask>
+  </defs>
+
+  <g id="day-coast" aria-label="白昼海岸" data-layer-open="true">
+    <rect id="day-sky" width="1120" height="256" fill="#e1bf97"/>
+    <circle cx="606" cy="73" r="29" fill="#fff0bf"/>
+    <path d="M0 133Q92 97 173 124T334 116Q416 87 498 117T674 114Q770 94 845 117T1009 113L1120 98V150H0Z" fill="#9ca695"/>
+    <rect id="sea" aria-label="海面" x="0" y="136" width="1120" height="120" fill="#51878b"/>
+    <path fill="none" stroke="#b4cfba" stroke-width="2"
+          d="M26 161h55m16 0h39m46 35h73m26 0h36m64-38h48m44 75h78m60-49h36m26 0h23m81-26h55m50 43h85m39-37h60"/>
+    <nib:adjustmentLayer id="harbor-tone" aria-label="海面落照" nib:effects="#sea-stack" mask="url(#sun-path)"/>
+    <g id="lighthouse" aria-label="白昼灯塔">
+      <rect x="272" y="63" width="28" height="77" fill="#f7e7bd"/>
+      <rect x="272" y="92" width="28" height="20" fill="#b95441"/>
+      <path d="M268 63V58H274V43H298V58H304V63ZM267 43L286 30L305 43Z" fill="#384d4c"/>
+      <path d="M232 145L260 134L295 130L324 137L348 147Z" fill="#3c5857"/>
+    </g>
+    <g id="ferry" aria-label="渡轮">
+      <path id="hull" aria-label="船壳调色" d="M516 164H627L610 183H537Z" fill="#ddbc92" nib:effects="#hull-stack"/>
+      <path d="M542 162V148H565V141H594V151H606V162Z" fill="#f7e7bd"/>
+      <path d="M550 153h8v5h-8zm15 0h8v5h-8zm15 0h8v5h-8z" fill="#384d4c"/>
+    </g>
+  </g>
+
+  <rect id="west-glass" aria-label="西窗" x="132" y="24" width="230" height="188" rx="16"
+        fill="#b9d6d4" nib:effects="#west-stack"/>
+  <rect id="east-glass" aria-label="东窗" x="876" y="24" width="272" height="188"
+        fill="#b9d6d4" nib:effects="#east-stack"/>
+  <g id="sills" aria-label="窗沿" fill="#364f52">
+    <path d="M130 211H364L359 217H136ZM874 211H1120V217H880Z"/>
+    <path d="M144 28Q145 22 151 22H347Q355 22 358 28M877 25H1120" fill="none" stroke="#fbebce" stroke-width="3"/>
+  </g>
+
+  <g id="plates" aria-label="夜景底片" transform="translate(8 0)">
+    <g id="night-coast" aria-label="夜岸" display="none">
+      <rect x="-8" width="1120" height="256" fill="#344b64"/>
+      <circle cx="931" cy="63" r="17" fill="#f7dfab"/>
+      <path d="M-8 140L128 104L235 129L358 88L512 135L635 110L732 131L846 94L997 133L1112 96V156H-8Z" fill="#52657a"/>
+      <rect x="-8" y="144" width="1120" height="112" fill="#334e59"/>
+      <rect x="1018" y="79" width="16" height="66" fill="#d7795b"/>
+      <path d="M1014 79V74H1018V62H1034V74H1038V79ZM1015 62L1026 52L1037 62Z" fill="#efcc98"/>
+      <path d="M987 150L1013 139H1037L1060 150Z" fill="#293e50"/>
+    </g>
+  </g>
+  <g id="tide-map" aria-label="潮纹位移图" display="none">
+    <rect width="1120" height="256" fill="#ff8080"/>
+    <path d="M0 64H1120V84H0ZM0 132H1120V156H0ZM0 180H1120V196H0Z" fill="#008080"/>
+    <rect id="calm-strip" aria-label="静水对照带" x="220" y="92" width="90" height="20" fill="#808080" display="none"/>
+  </g>
+</svg>

@@ -731,7 +731,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "nibsvg-gpu"
+name = "nibelle-engine"
 version = "0.1.0"
 dependencies = [
  "bytemuck",

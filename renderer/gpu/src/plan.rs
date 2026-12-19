@@ -748,7 +748,7 @@ mod tests {
 
     #[test]
     fn wide_segments_keep_every_cell_that_passes_shader_center_tests() {
-        let scene = Scene::parse(r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:nib="urn:nibsvg:brush:1" data-nibsvg-version="1" width="200" height="175"><path id="wide" nib:brush="sys-pen" stroke="red" stroke-width="70" fill="none" d="M12 23 Q62 115 101 48 L141 122"/></svg>"#).unwrap();
+        let scene = Scene::parse(r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:nib="urn:nibelle:paint:2" data-nibelle-version="2" width="200" height="175"><path id="wide" nib:brush="sys-pen" stroke="red" stroke-width="70" fill="none" d="M12 23 Q62 115 101 48 L141 122"/></svg>"#).unwrap();
         for matrix in [
             Affine::IDENTITY,
             Affine::new([1.25, 0.42, -0.24, 0.8, 13.375, -5.875]),

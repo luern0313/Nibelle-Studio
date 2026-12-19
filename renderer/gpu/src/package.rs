@@ -3,11 +3,19 @@ use crate::{geometry::Result, Scene};
 use std::{
     collections::{BTreeMap, HashSet},
     io::{Cursor, Read, Write},
+    path::Path,
 };
 use zip::{write::SimpleFileOptions, ZipArchive, ZipWriter};
 
 const LIMIT: usize = 48 * 1024 * 1024;
-pub const NS: &str = "urn:nibsvg:paint:2";
+pub const NS: &str = "urn:nibelle:paint:2";
+pub const VERSION_ATTR: &str = "data-nibelle-version";
+pub const VERSION: &str = "2";
+
+pub fn is_package_path(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("nibl"))
+}
 
 fn path_ok(path: &str) -> Result<()> {
     if path.is_empty()
@@ -45,17 +53,29 @@ impl Artwork {
         }
         Ok(paths.into_iter().collect())
     }
-    pub fn from_bytes(bytes: &[u8]) -> Result<Self> {
+    pub fn from_bytes(path: &Path, bytes: &[u8]) -> Result<Self> {
         if bytes.len() > LIMIT {
             return Err("作品文件太大".into());
         }
-        if !bytes.starts_with(b"PK") {
+        if !is_package_path(path) {
+            if !path
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("svg"))
+            {
+                return Err("请选择 .nibl 画稿或 .svg 文件".into());
+            }
+            if bytes.starts_with(b"PK") {
+                return Err(".svg 文件需要 XML 内容".into());
+            }
             return Ok(Self {
                 xml: std::str::from_utf8(bytes)
                     .map_err(|e| e.to_string())?
                     .to_owned(),
                 files: BTreeMap::new(),
             });
+        }
+        if !bytes.starts_with(b"PK") {
+            return Err(".nibl 文件需要 ZIP 作品包".into());
         }
         let mut zip = ZipArchive::new(Cursor::new(bytes)).map_err(|e| e.to_string())?;
         if zip.len() > 512 {
@@ -96,19 +116,19 @@ impl Artwork {
     }
     fn version(xml: &str) -> Result<()> {
         let doc = roxmltree::Document::parse(xml).map_err(|e| e.to_string())?;
-        if doc.root_element().attribute("data-nibsvg-version") != Some("2") {
-            return Err("作品包需要 data-nibsvg-version=\"2\"".into());
+        if doc.root_element().attribute(VERSION_ATTR) != Some(VERSION) {
+            return Err(format!("作品包需要 {VERSION_ATTR}=\"{VERSION}\""));
         }
         Ok(())
     }
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn open(path: &std::path::Path) -> Result<Self> {
+    pub fn open(path: &Path) -> Result<Self> {
         use std::fs;
         if !path.is_dir() {
             if fs::metadata(path).map_err(|e| e.to_string())?.len() > LIMIT as u64 {
                 return Err("作品文件太大".into());
             }
-            return Self::from_bytes(&fs::read(path).map_err(|e| e.to_string())?);
+            return Self::from_bytes(path, &fs::read(path).map_err(|e| e.to_string())?);
         }
         let root = path.canonicalize().map_err(|e| e.to_string())?;
         let mut total = 0usize;
@@ -278,7 +298,7 @@ impl Artwork {
         };
         Scene::parse_resources(
             &format!(
-                r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:nib="urn:nibsvg:paint:2" width="128" height="64" data-nibsvg-version="2">{defs}{body}</svg>"#
+                r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:nib="{NS}" width="128" height="64" {VERSION_ATTR}="{VERSION}">{defs}{body}</svg>"#
             ),
             &self.files,
         )
@@ -347,8 +367,8 @@ mod tests {
     use std::collections::HashMap;
 
     fn draft() -> Artwork {
-        let xml = r##"<svg xmlns="http://www.w3.org/2000/svg" xmlns:nib="urn:nibsvg:paint:2"
-            width="128" height="64" data-nibsvg-version="2">
+        let xml = r##"<svg xmlns="http://www.w3.org/2000/svg" xmlns:nib="urn:nibelle:paint:2"
+            width="128" height="64" data-nibelle-version="2">
           <defs>
             <nib:module id="module" src="shaders/sample.wgsl"/>
             <nib:program id="glass" kind="effect" abi="2" module="#module" fn="glass" radius="2">

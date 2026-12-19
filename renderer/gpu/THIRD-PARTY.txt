@@ -1,4 +1,4 @@
-NibSVG rendering engine – third-party notices
+Nibelle Engine – third-party notices
 
 adler2 2.0.1  0BSD OR MIT OR Apache-2.0  https://github.com/oyvindln/adler2
 anstream 1.0.0  MIT OR Apache-2.0  https://github.com/rust-cli/anstyle.git

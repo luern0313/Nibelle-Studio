@@ -1,4 +1,4 @@
-//! NibSVG's shared native and WebGPU rendering engine.
+//! Nibelle Engine: shared native and WebGPU renderer.
 mod brush;
 mod device;
 mod geometry;

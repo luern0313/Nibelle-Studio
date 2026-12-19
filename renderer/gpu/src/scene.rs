@@ -1,11 +1,19 @@
 use crate::brush::{self, Brush};
 use crate::geometry::*;
+use crate::package::{NS, VERSION, VERSION_ATTR};
 use kurbo::{Affine, BezPath, ParamCurve, ParamCurveArclen, Point, Rect, Shape};
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
 
-const NIB: &str = "urn:nibsvg:brush:1";
 const SVG: &str = "http://www.w3.org/2000/svg";
+const PAINT_ATTRS: &[&str] = &[
+    "clipTo",
+    "alphaTo",
+    "edgeProfile",
+    "material",
+    "texture",
+    "effects",
+];
 const STYLE: &[&str] = &[
     "fill",
     "fill-opacity",
@@ -171,12 +179,19 @@ struct ActiveBrush {
 fn xml_attrs(el: roxmltree::Node) -> Result<(Attrs, Attrs)> {
     let (mut a, mut nib) = (Attrs::new(), Attrs::new());
     for item in el.attributes() {
-        let dst = if matches!(item.namespace(), Some(NIB | crate::package::NS)) {
-            &mut nib
-        } else {
-            &mut a
+        let key = item.name();
+        let dst = match item.namespace() {
+            Some(NS) => &mut nib,
+            Some(_)
+                if matches!(key, "brush" | "edgeBlur")
+                    || PEN.contains(&key)
+                    || PAINT_ATTRS.contains(&key) =>
+            {
+                return Err(format!("绘画属性 {key} 需要命名空间 {NS}"));
+            }
+            _ => &mut a,
         };
-        dst.insert(item.name().into(), item.value().into());
+        dst.insert(key.into(), item.value().into());
     }
     if let Some(style) = a.remove("style") {
         for kv in style.split(';').filter(|s| !s.trim().is_empty()) {
@@ -216,11 +231,10 @@ fn presets(root: roxmltree::Node) -> Result<HashMap<String, Preset>> {
             },
         );
     }
-    for d in root.descendants().filter(|e| {
-        e.is_element()
-            && matches!(e.tag_name().namespace(), Some(NIB | crate::package::NS))
-            && e.tag_name().name() == "preset"
-    }) {
+    for d in root
+        .descendants()
+        .filter(|e| e.has_tag_name((NS, "preset")))
+    {
         if d.parent_element().and_then(|p| p.parent_element()) != Some(root)
             || d.parent_element().unwrap().tag_name().name() != "defs"
         {
@@ -277,7 +291,7 @@ fn presets(root: roxmltree::Node) -> Result<HashMap<String, Preset>> {
                     return Err(format!("不支持的笔刷预设参数 {k}"));
                 }
             }
-            brush::validate(&d.params).map_err(|e| format!("{name} · {e}"))?;
+            brush::validate(&d.params).map_err(|e| format!("{name} / {e}"))?;
             parent.base = d.base.clone();
             parent.label = d.label.clone();
             for k in d.params.keys() {
@@ -355,11 +369,8 @@ impl Scene {
         if root.tag_name().name() != "svg" || root.tag_name().namespace() != Some(SVG) {
             return Err("文件需要有效的 SVG 根元素".into());
         }
-        if root
-            .attribute("data-nibsvg-version")
-            .is_some_and(|v| !matches!(v, "1" | "2"))
-        {
-            return Err("不支持的 NibSVG 版本".into());
+        if root.attribute(VERSION_ATTR).is_some_and(|v| v != VERSION) {
+            return Err("不支持的 Nibelle 版本".into());
         }
         let vb = numbers(root.attribute("viewBox").unwrap_or(""))?;
         if !vb.is_empty() && vb.len() != 4 {
@@ -453,12 +464,11 @@ impl Scene {
     ) -> Result<Option<usize>> {
         let tag = el.tag_name().name();
         if matches!(tag, "title" | "desc" | "metadata")
-            || matches!(el.tag_name().namespace(), Some(NIB | crate::package::NS))
-                && tag == "preset"
-            || el.tag_name().namespace() == Some(crate::package::NS)
+            || el.tag_name().namespace() == Some(NS)
                 && matches!(
                     tag,
-                    "asset"
+                    "preset"
+                        | "asset"
                         | "guide"
                         | "module"
                         | "program"
@@ -498,8 +508,8 @@ impl Scene {
                 return Err(format!("尚不支持绘图属性 {k}"));
             }
         }
-        let generator = el.has_tag_name((crate::package::NS, "paintLayer"));
-        let adjustment = el.has_tag_name((crate::package::NS, "adjustmentLayer"));
+        let generator = el.has_tag_name((NS, "paintLayer"));
+        let adjustment = el.has_tag_name((NS, "adjustmentLayer"));
         let path = shape(if generator { "rect" } else { tag }, &a)?;
         if !generator && !adjustment && el.tag_name().namespace() != Some(SVG)
             || !adjustment
@@ -553,14 +563,7 @@ impl Scene {
             .get("data-paint-role")
             .cloned()
             .unwrap_or_else(|| p.map(|n| n.role.clone()).unwrap_or_else(|| "color".into()));
-        for k in [
-            "clipTo",
-            "alphaTo",
-            "edgeProfile",
-            "material",
-            "texture",
-            "effects",
-        ] {
+        for &k in PAINT_ATTRS {
             if let Some(v) = nib.remove(k) {
                 a.insert(format!("nib:{k}"), v);
             }

@@ -17,7 +17,7 @@ pub fn open(arch: &Path, kind: &str) -> Result<Option<tempfile::TempDir>, String
     let mut zip = zip::ZipArchive::new(fs::File::open(&file).map_err(|e| e.to_string())?)
         .map_err(|e| e.to_string())?;
     let dir = tempfile::Builder::new()
-        .prefix("nibsvg-runtime-")
+        .prefix("nibelle-runtime-")
         .tempdir()
         .map_err(|e| e.to_string())?;
     for i in 0..zip.len() {

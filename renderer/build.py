@@ -11,8 +11,8 @@ from tempfile import gettempdir
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parent.parent
-DEMO = ROOT / "redraw-demo"
-SKILL = ROOT / "nibsvg-anime-redraw"
+APP = ROOT / "app"
+SKILL = ROOT / "nibelle"
 MANIFEST = ROOT / "renderer/gpu/Cargo.toml"
 
 
@@ -45,7 +45,7 @@ def remapped_cargo_env(env, directory, target=None, *, kit=None, linker_flags=()
         Path(gettempdir()).resolve(): "build-temp",
         Path(env.get("RUSTUP_HOME") or home / ".rustup").resolve(): "rustup",
         Path(env.get("CARGO_HOME") or home / ".cargo").resolve(): "cargo",
-        ROOT: "nibsvg",
+        ROOT: "nibelle",
         directory.resolve(): "build-output",
     }
     if kit is not None:
@@ -73,8 +73,8 @@ def platform_name(target):
 
 def stage_native(binary, target):
     name = platform_name(target)
-    filename = "nibsvg.exe" if name.startswith("windows") else "nibsvg"
-    for base in (SKILL, DEMO / "cli"):
+    filename = "nibelle.exe" if name.startswith("windows") else "nibelle"
+    for base in (SKILL, APP / "cli"):
         dest = base / "bin" / name / filename
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(binary, dest)
@@ -82,28 +82,28 @@ def stage_native(binary, target):
 
 
 def stage_native_support():
-    sources = {"__main__.py": DEMO / "nibsvg.py"}
+    sources = {"__main__.py": APP / "nibelle.py"}
     for name in ("__init__", "images", "comparison", "diagnosis"):
-        sources[f"cli/{name}.py"] = DEMO / "cli" / (name + ".py")
+        sources[f"cli/{name}.py"] = APP / "cli" / (name + ".py")
     for name in ("elements", "ink", "review"):
-        sources[f"quality/{name}.py"] = DEMO / "quality" / (name + ".py")
-    target = SKILL / "runtime/nibsvg.pyz"
+        sources[f"quality/{name}.py"] = APP / "quality" / (name + ".py")
+    target = SKILL / "runtime/nibelle.pyz"
     target.parent.mkdir(parents=True, exist_ok=True)
     with ZipFile(target, "w", compression=ZIP_DEFLATED) as bundle:
         bundle.writestr(ZipInfo("quality/__init__.py"), "")
         for name, source in sources.items():
             bundle.writestr(ZipInfo(name), source.read_bytes(), compress_type=ZIP_DEFLATED)
-    dest = DEMO / "cli/runtime"
+    dest = APP / "cli/runtime"
     dest.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(target, dest / target.name)
-    (SKILL / "bin/nibsvg").chmod(0o755)
-    launchers = DEMO / "cli/bin"
+    (SKILL / "bin/nibelle").chmod(0o755)
+    launchers = APP / "cli/bin"
     launchers.mkdir(parents=True, exist_ok=True)
-    for name in ("nibsvg", "nibsvg.cmd"):
+    for name in ("nibelle", "nibelle.cmd"):
         shutil.copy2(SKILL / "bin" / name, launchers / name)
 
     notices = MANIFEST.with_name("THIRD-PARTY.txt").read_text(encoding="utf-8")
-    for folder in (DEMO / "cli", SKILL / "runtime"):
+    for folder in (APP / "cli", SKILL / "runtime"):
         target = folder / "THIRD-PARTY.txt"
         if not target.is_file() or target.read_text(encoding="utf-8") != notices:
             target.write_text(notices, encoding="utf-8")
@@ -125,9 +125,9 @@ def main():
         cargo = ["cargo", "build", "--locked", "--release", "--manifest-path", str(MANIFEST)]
     if opts.native:
         targets = ["--target", opts.target] if opts.target else []
-        subprocess.run(cargo + ["--bin", "nibsvg-gpu"] + targets, check=True,
+        subprocess.run(cargo + ["--bin", "nibelle-engine"] + targets, check=True,
                        env=remapped_cargo_env(os.environ, directory, opts.target or cargo_host()))
-        name = "nibsvg-gpu" + (".exe" if platform_name(opts.target).startswith("windows") else "")
+        name = "nibelle-engine" + (".exe" if platform_name(opts.target).startswith("windows") else "")
         stage_native(directory / (opts.target or "") / "release" / name, opts.target)
     if opts.native or opts.binary:
         stage_native_support()
@@ -135,11 +135,11 @@ def main():
         wasm_target = "wasm32-unknown-unknown"
         subprocess.run(cargo + ["--lib", "--target", wasm_target], check=True,
                        env=remapped_cargo_env(os.environ, directory, wasm_target))
-        wasm_dir = DEMO / "studio/wasm"
-        subprocess.run(["wasm-bindgen", "--target", "no-modules", "--no-typescript", "--out-name", "nibsvg",
+        wasm_dir = APP / "studio/wasm"
+        subprocess.run(["wasm-bindgen", "--target", "no-modules", "--no-typescript", "--out-name", "nibelle",
                         "--out-dir", str(wasm_dir),
-                        str(directory / wasm_target / "release/nibsvg_gpu.wasm")], check=True)
-        subprocess.run([sys.executable, "-B", str(DEMO / "build_studio.py")], check=True)
+                        str(directory / wasm_target / "release/nibelle_engine.wasm")], check=True)
+        subprocess.run([sys.executable, "-B", str(APP / "build_studio.py")], check=True)
 
 
 if __name__ == "__main__":

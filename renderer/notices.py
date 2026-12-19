@@ -30,7 +30,7 @@ def main():
                 notice = path.read_text(encoding="utf-8",errors="replace").strip()
                 if notice:
                     groups.setdefault(notice,set()).add(label)
-    sections = ["NibSVG rendering engine – third-party notices", "\n".join(index)]
+    sections = ["Nibelle Engine – third-party notices", "\n".join(index)]
     sections += [" / ".join(sorted(names)) + "\n\n" + text for text,names in groups.items()]
     (ROOT/"gpu/THIRD-PARTY.txt").write_text("\n\n".join(sections)+"\n",encoding="utf-8")
 

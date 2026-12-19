@@ -1,13 +1,13 @@
-# NibSVG 工作区
+# Nibelle 工作区
 
-NibSVG 是一套专为 AI 设计的矢量绘画软件。开放中心线和笔刷描述运笔，闭合色面表达设色，Shader 表现材质和光影。AI 通过 CLI 渲染和检查画稿，再按结果修改。Studio 与 CLI 共用 Rust/wgpu 绘制核心，仅由 GPU 出图，GPU 不可用时报告错误。临摹是其中一种应用，支持原尺寸对照。
+Nibelle 是为 AI 设计的矢量绘画引擎。开放中心线和笔刷描述运笔，闭合色面表达设色，Shader 表现材质和光影。AI 通过 CLI 渲染和检查画稿，再按结果修改。Studio 与 CLI 共用 Rust/wgpu 绘制核心，仅由 GPU 出图，GPU 不可用时报告错误。临摹是其中一种应用，支持原尺寸对照。
 
 ## 目录导航
 
-- `renderer/` 维护 GPU 核心、作品包、WGSL 与共用笔库及构建脚本。改动 Rust 后按目标运行 `renderer/build.py --native` 或 `--web`。
-- `redraw-demo/` 包含工作台、CLI、测试和示例。画布工具、点选与选中轮廓在 `redraw-demo/studio/canvas-tools/`，图层面板在 `redraw-demo/studio/layer-panel/`，侧栏笔刷页在 `redraw-demo/studio/brush-panel/`。改动界面后用 `redraw-demo/build_studio.py` 重建 `redraw-demo/studio.html`，回归测试直接打开这个离线页面。
-- `nibsvg-anime-redraw/` 存放项目内的临摹 skill。执行临摹任务先读其中的 `SKILL.md`，修改这套说明时先读[临摹技能维护](#临摹技能维护)。
-- [五平台原生构建](redraw-demo/cli/README.md#五平台原生构建) 记录 CLI 的交叉构建、分发和验收范围。
+- `renderer/` 维护 Nibelle Engine、`.nibl` 作品包、WGSL 与共用笔库及构建脚本。改动 Rust 后按目标运行 `renderer/build.py --native` 或 `--web`。
+- `app/` 包含工作台、CLI、测试和示例。画布工具、点选与选中轮廓在 `app/studio/canvas-tools/`，图层面板在 `app/studio/layer-panel/`，侧栏笔刷页在 `app/studio/brush-panel/`。改动界面后用 `app/build_studio.py` 重建 `app/studio.html`，回归测试直接打开这个离线页面。
+- `nibelle/` 存放项目内的临摹 skill。执行临摹任务先读其中的 `SKILL.md`，修改这套说明时先读[临摹技能维护](#临摹技能维护)。
+- [五平台原生构建](app/cli/README.md#五平台原生构建) 记录 CLI 的交叉构建、分发和验收范围。
 
 ## 文档维护
 
@@ -17,7 +17,7 @@ NibSVG 是一套专为 AI 设计的矢量绘画软件。开放中心线和笔刷
 
 ## 临摹技能维护
 
-修改 `nibsvg-anime-redraw/` 中的临摹流程、提示词或参考指南时，遵循以下约定。
+修改 `nibelle/` 中的临摹流程、提示词或参考指南时，遵循以下约定。
 
 - **融入现有流程。** 先找出建议会改变哪一步的判断，重写或合并该阶段的原段落。已有说明足够就沿用，避免在文末逐条堆积复盘意见。
 - **从个案提炼通则。** 写清适用条件、判断依据和适用边界，再用一个短例说明。换一种画风或材质检验这条规则。例如，通则可以要求观察明暗交界的位置和宽度，窄亮芯则是缎面反光的一个例子。

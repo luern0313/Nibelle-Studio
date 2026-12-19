@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:nib="urn:nibelle:paint:2" data-nibelle-version="2" id="sheet" width="320" height="200" viewBox="0 0 320 200">
+  <defs>
+    <linearGradient id="sky" x2="0%" y2="100%">
+      <stop stop-color="#e5cbbb"/><stop offset=".68" stop-color="#f9ddac"/><stop offset="1" stop-color="#f3bb89"/>
+    </linearGradient>
+    <linearGradient id="waves" x1="0%" x2="100%" y2="18%">
+      <stop stop-color="#008080"/><stop offset=".18" stop-color="#ff8080"/><stop offset=".38" stop-color="#008080"/>
+      <stop offset=".55" stop-color="#ff8080"/><stop offset=".72" stop-color="#008080"/><stop offset="1" stop-color="#ff8080"/>
+    </linearGradient>
+    <mask id="lens" mask-type="alpha" maskUnits="userSpaceOnUse" x="0" y="0" width="320" height="200">
+      <rect x="58" y="30" width="204" height="141" rx="27" fill="white"/>
+    </mask>
+    <nib:effect id="soft" builtin="gaussian-blur@1"><nib:set name="sigma" value="1.5"/></nib:effect>
+    <nib:effectStack id="map-finish"><nib:apply id="soften" ref="#soft"/></nib:effectStack>
+    <nib:effect id="halftone" label="半调印色" builtin="luma-halftone@1"/>
+    <nib:effect id="offset" label="印版错位" builtin="rgb-split@1"/>
+    <nib:effectStack id="coast-print">
+      <nib:apply id="dots" ref="#halftone"/>
+      <nib:apply id="registration" ref="#offset" enabled="false"/>
+    </nib:effectStack>
+  </defs>
+  <g id="scenery" aria-label="海岸与灯塔" data-layer-open="true">
+    <rect width="320" height="200" fill="url(#sky)"/>
+    <circle cx="211" cy="58" r="25" fill="#fdf0cc"/>
+    <path d="M0 108 Q40 85 76 99 T160 95 T250 100 T320 93 V200H0Z" fill="#879890"/>
+    <g id="water" aria-label="海面">
+      <rect x="0" y="111" width="320" height="89" fill="#527878"/>
+      <path d="M8 124h52m12 0h31m27 0h59m12 0h86M37 137h45m17 0h78m18 0h45M6 150h53m35 0h44m44 0h84M52 174h69m30 0h93m20 0h34" fill="none" stroke="#a4b9ab" stroke-width="2"/>
+    </g>
+    <nib:adjustmentLayer id="coast-tone" aria-label="海岸调色" nib:effects="#coast-print" mask="url(#lens)" opacity=".85"/>
+    <g id="tower" aria-label="灯塔">
+      <path d="M82 130l8-82h17l9 82z" fill="#fcdea7"/>
+      <path d="M88 70h21l2 16H86zm-4 37h29l2 16H82z" fill="#aa5140"/>
+      <path d="M87 49V38h23v11zm-4-12 15-11 16 11z" fill="#384d4c"/>
+      <path d="M61 139l16-13 28-3 27 14 12 5H53Z" fill="#394f50"/>
+    </g>
+    <path d="M0 166q40-8 69 8t81 15l27 11H0Z" fill="#304b50"/>
+  </g>
+  <g id="controls" aria-label="控制图">
+    <g id="ripple" aria-label="横向波纹" display="none" nib:effects="#map-finish" mask="url(#lens)">
+      <rect width="320" height="200" fill="url(#waves)"/>
+    </g>
+    <g id="neutral" aria-label="中性灰（无偏移）" display="none">
+      <rect width="320" height="200" fill="#808080" mask="url(#lens)"/>
+    </g>
+  </g>
+</svg>

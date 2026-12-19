@@ -10,7 +10,7 @@ from urllib.request import urlopen
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parent
-DEST = ROOT.parent / "nibsvg-anime-redraw/runtime"
+DEST = ROOT.parent / "nibelle/runtime"
 
 
 def sha256(file):
@@ -79,7 +79,7 @@ def main():
     parser.add_argument("--cache", type=Path, help="Use an existing download cache")
     args = parser.parse_args()
     lock = json.loads((ROOT/"runtime-lock.json").read_text(encoding="utf-8"))
-    with TemporaryDirectory(prefix="nibsvg-build-") as work:
+    with TemporaryDirectory(prefix="nibelle-build-") as work:
         for key in args.platforms or lock:
             spec = lock[key]
             cache = (args.cache or Path(work)) / key

@@ -6,9 +6,9 @@
 
 # Nibelle
 
-[![Studio WebGPU](https://img.shields.io/badge/Studio-WebGPU-514BE8?style=flat-square)](<redraw-demo/NibSVG Studio.md>)
-[![CLI Rust](https://img.shields.io/badge/CLI-Rust-176D83?style=flat-square)](redraw-demo/cli/README.md)
-[![Shader WGSL](https://img.shields.io/badge/Shader-WGSL-7652B6?style=flat-square)](nibsvg-anime-redraw/references/shader-workflow.md)
+[![Studio WebGPU](https://img.shields.io/badge/Studio-WebGPU-514BE8?style=flat-square)](<app/Nibelle Studio.md>)
+[![CLI Rust](https://img.shields.io/badge/CLI-Rust-176D83?style=flat-square)](app/cli/README.md)
+[![Shader WGSL](https://img.shields.io/badge/Shader-WGSL-7652B6?style=flat-square)](nibelle/references/shader-workflow.md)
 [![License MIT](https://img.shields.io/badge/License-MIT-26845B?style=flat-square)](LICENSE)
 
 **为 AI 设计的矢量绘画引擎。**
@@ -67,7 +67,7 @@ Shader（着色器）可以给画笔加纹理、给色面加材质、给图层�
 
 ## 应用示例
 
-**临摹插画**是 Nibelle 的一种用法。项目附带的 [Skill](nibsvg-anime-redraw/SKILL.md) 指导 AI 分析参考图、分层作画，再用命令行工具（CLI）逐处对照原图，修正偏差。
+**临摹插画**是 Nibelle 的一种用法。项目附带的 [Skill `$nibelle`](nibelle/SKILL.md) 指导 AI 分析参考图、分层作画，再用命令行工具（CLI）逐处对照原图，修正偏差。
 
 |                      原图                      |                Nibelle 临摹稿                |
 |:--------------------------------------------:|:-----------------------------------------:|
@@ -80,7 +80,7 @@ Shader（着色器）可以给画笔加纹理、给色面加材质、给图层�
 ## 快速开始
 
 > [!TIP]
-> 只看画稿可以跳过 CLI。在 [studio.html 文件页](redraw-demo/studio.html) 点击「Download raw file」，用支持 WebGPU 且已开启硬件加速的浏览器打开下载的文件。
+> 只看画稿可以跳过 CLI。在 [studio.html 文件页](app/studio.html) 点击「Download raw file」，用支持 WebGPU 且已开启硬件加速的浏览器打开下载的文件。
 
 ### 让 AI 从空白画布开始
 
@@ -100,14 +100,14 @@ Shader（着色器）可以给画笔加纹理、给色面加材质、给图层�
 
 ## 架构
 
-Nibelle Studio 和 CLI 共用一套基于 Rust 和 wgpu 的渲染器，绘制画稿需要硬件 GPU。
+Nibelle Studio 和 Nibelle CLI 共用 Nibelle Engine。引擎基于 Rust 和 wgpu，绘制画稿需要硬件 GPU。
 
 | 操作                                         | 命令        |
 |--------------------------------------------|-----------|
 | 查看整图、局部或单个图层                               | `render`  |
 | 定位图层、笔迹和材质                                 | `inspect` |
 | 对照参考图或上一版，检查改动范围                           | `compare` |
-| 将 `scene.svg`、Shader 和素材打包成一份 `.nibsvg` 画稿 | `pack`    |
+| 将 `scene.svg`、Shader 和素材打包成一份 `.nibl` 画稿 | `pack`    |
 
 ### 从源码构建 CLI
 
@@ -118,7 +118,9 @@ python renderer/build.py --native &&
     python renderer/package_runtimes.py windows-x64
 ```
 
-[内置画笔参数](nibsvg-anime-redraw/references/brushes.md)　[Shader 使用指南](nibsvg-anime-redraw/references/shader-workflow.md)　[命令行与构建](redraw-demo/cli/README.md)
+构建后运行 `./nibelle/bin/nibelle.cmd --help` 查看命令。
+
+[内置画笔参数](nibelle/references/brushes.md)　[Shader 使用指南](nibelle/references/shader-workflow.md)　[命令行与构建](app/cli/README.md)
 
 ## 反馈与贡献
 
