@@ -1,7 +1,7 @@
 const {test}=require("node:test");
 const assert=require("node:assert/strict");
 const fs=require("node:fs"),path=require("node:path");
-const {pathToFileURL}=require("node:url");
+const {studioURL}=require("./tests/studio-entry.cjs");
 const {chromium}=require("playwright");
 const {launchOptions}=require("./render_png.cjs");
 
@@ -27,7 +27,7 @@ test("layer stack controls the preview, navigator, worker scene and exported PNG
   try{
     const page=await browser.newPage({viewport:{width:1260,height:850}});
     await require("./tests/gpu-view.cjs").installGPUReadback(page);
-    await page.goto(pathToFileURL(path.join(__dirname,"studio.html")).href);
+    await page.goto(studioURL);
     await require("./tests/gpu-view.cjs").trackGPUFrames(page);
     const source='<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><defs><clipPath id="cut"><rect width="64" height="64"/></clipPath></defs><g id="base" aria-label="底色"><rect id="red" width="64" height="64" fill="red"/></g><g id="top" aria-label="色组" clip-path="url(#cut)"><rect id="blue" width="64" height="64" fill="blue"/><rect id="green" width="64" height="64" fill="lime" style="display:none"/></g></svg>';
     await page.locator("#file").setInputFiles({name:"layers.svg",mimeType:"image/svg+xml",buffer:Buffer.from(source)});
@@ -102,7 +102,7 @@ test("paint role toggles and group solo update the viewport and navigator",async
   try{
     const page=await browser.newPage({viewport:{width:1280,height:820}});
     await require("./tests/gpu-view.cjs").installGPUReadback(page);
-    await page.goto(pathToFileURL(path.join(__dirname,"studio.html")).href);
+    await page.goto(studioURL);
     await require("./tests/gpu-view.cjs").trackGPUFrames(page);
     await page.locator("#file").setInputFiles(path.join(__dirname,"tests/fixtures/layered-geometry.svg"));
     const light=[255,192,64,255],ink=[32,48,64,255],color=[64,128,192,255];
@@ -132,7 +132,7 @@ test("editing inside a softened group invalidates its combined pigment and resto
   try{
     const page=await browser.newPage({viewport:{width:1000,height:730}});
     await require("./tests/gpu-view.cjs").installGPUReadback(page);
-    await page.goto(pathToFileURL(path.join(__dirname,"studio.html")).href);
+    await page.goto(studioURL);
     await require("./tests/gpu-view.cjs").trackGPUFrames(page);
     const source='<svg xmlns="http://www.w3.org/2000/svg" xmlns:nib="urn:nibelle:paint:2" data-nibelle-version="2" width="100" height="100"><g id="soft" nib:edgeBlur="1.2" data-layer-open="true"><rect id="red" width="100" height="100" fill="red"/><rect id="blue" x="10" y="10" width="80" height="80" fill="blue"/></g><rect id="green" x="20" y="20" width="60" height="60" fill="lime" display="none"/></svg>';
     await page.locator("#file").setInputFiles({name:"blur-layers.svg",mimeType:"image/svg+xml",buffer:Buffer.from(source)});

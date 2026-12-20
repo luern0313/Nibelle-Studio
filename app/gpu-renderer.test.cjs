@@ -3,7 +3,7 @@ const {gpuAvailable}=require("./tests/gpu-view.cjs");
 const {test}=require("node:test");
 const assert=require("node:assert/strict");
 const fs=require("node:fs"),path=require("node:path"),os=require("node:os");
-const {pathToFileURL}=require("node:url"),{spawnSync}=require("node:child_process");
+const {studioURL}=require("./tests/studio-entry.cjs"),{spawnSync}=require("node:child_process");
 const {chromium}=require("playwright"),{launchOptions}=require("./cli/renderer.cjs");
 const system={win32:"windows",darwin:"macos",linux:"linux"}[process.platform];
 const arch=system==="windows"?"x64":process.arch;
@@ -31,7 +31,7 @@ test("native and offline Studio share the GPU painter, crop grid, transparency a
         const device=await request.apply(this,args);window.testDevice=device;return device;
       };
     });
-    await page.goto(pathToFileURL(path.join(__dirname,"studio.html")).href);
+    await page.goto(studioURL);
     if(!await gpuAvailable(page)){
       const hasAdapter=await page.evaluate(async()=>Boolean(await navigator.gpu?.requestAdapter()));
       if(!hasAdapter){t.skip("浏览器未提供可用 WebGPU");return}
@@ -96,7 +96,7 @@ test("closing the recovering document leaves the replacement GPU available for a
   const browser=await chromium.launch(launchOptions());
   try{
     const page=await browser.newPage();
-    await page.goto(pathToFileURL(path.join(__dirname,"studio.html")).href);
+    await page.goto(studioURL);
     if(!await gpuAvailable(page)||!await page.evaluate(()=>StudioGpu.prefetchEnabled)){t.skip("没有硬件 Worker WebGPU");return;}
     const open=async name=>{
       await page.locator("#file").setInputFiles({name,mimeType:"image/svg+xml",buffer:Buffer.from('<svg width="12" height="12" xmlns="http://www.w3.org/2000/svg"><rect width="12" height="12" fill="red"/></svg>')});

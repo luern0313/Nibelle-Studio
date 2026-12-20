@@ -1,4 +1,5 @@
 // Reproducible UI workload. One camera input per animation frame; no renderer hooks in the app.
+const {studioPath}=require("./tests/studio-entry.cjs");
 const {chromium}=require("playwright");
 const {launchOptions}=require("./render_png.cjs");
 const {pathToFileURL}=require("node:url");
@@ -58,5 +59,5 @@ async function measure(file, runs, dpr){
     return {browser:browser.version(),drawing:path.basename(drawing),viewport:"1440×900",dpr,rows};
   }finally{await browser.close()}
 }
-measure(process.argv[2]||path.join(__dirname,"studio.html"),Number(process.argv[3]||3),Number(process.argv[4]||1))
+measure(process.argv[2]||studioPath,Number(process.argv[3]||3),Number(process.argv[4]||1))
   .then(v=>console.log(JSON.stringify(v,null,2))).catch(e=>{console.error(e);process.exitCode=1});

@@ -1,9 +1,52 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nibelle Studio（画布）</title><style>/*__STYLE__*/
-/*__PANEL_STYLE__*/
-/*__BRUSH_STYLE__*/
-/*__PLAYBACK_STYLE__*/
-/*__CANVAS_STYLE__*/</style></head>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Nibelle Studio（画布）</title>
+  <link rel="stylesheet" href="studio.css">
+  <link rel="stylesheet" href="layer-panel/panel.css">
+  <link rel="stylesheet" href="layer-panel/tree.css">
+  <link rel="stylesheet" href="brush-panel/panel.css">
+  <link rel="stylesheet" href="playback/playback.css">
+  <link rel="stylesheet" href="canvas-tools/tools.css">
+
+  <script defer src="playback/timeline.js"></script>
+  <script defer src="playback/camera.js"></script>
+  <script defer src="playback/player.js"></script>
+  <script defer src="playback/view.js"></script>
+
+  <script defer src="scene-model.js"></script>
+  <script defer src="camera-cache.js"></script>
+  <script defer src="camera-tiles.js"></script>
+  <script defer src="camera-view.js"></script>
+  <script defer src="layer-model.js"></script>
+  <script defer src="layer-stack.js"></script>
+  <script defer src="wasm/nibelle.js"></script>
+  <script defer src="gpu-worker.js"></script>
+  <script defer src="gpu.js"></script>
+
+  <script defer src="layer-thumbnails.js"></script>
+  <script defer src="layer-panel/ui.js"></script>
+  <script defer src="layer-panel/model.js"></script>
+  <script defer src="layer-panel/shader-card.js"></script>
+  <script defer src="layer-panel/tree.js"></script>
+  <script defer src="brush-panel/model.js"></script>
+  <script defer src="brush-panel/samples.js"></script>
+  <script defer src="brush-panel/panel.js"></script>
+  <script defer src="layers.js"></script>
+
+  <script defer src="canvas-tools/geometry.js"></script>
+  <script defer src="canvas-tools/stroke-hit.js"></script>
+  <script defer src="canvas-tools/hit-test.js"></script>
+  <script defer src="canvas-tools/overlay.js"></script>
+  <script defer src="canvas-tools/tools.js"></script>
+
+  <script defer src="workspace-storage.js"></script>
+  <script defer src="about.js"></script>
+  <script defer src="examples.js"></script>
+  <script defer src="app.js"></script>
+</head>
 <body>
 <header class="head">
   <div class="brand">
@@ -50,7 +93,13 @@
     <p id="welcomeError" role="alert"></p>
     <section id="exampleGallery" aria-labelledby="examplesTitle">
       <h2 id="examplesTitle">示例画稿</h2>
-      <script id="exampleCatalog" type="application/json">/*__EXAMPLE_CATALOG__*/</script>
+      <script id="exampleCatalog" type="application/json">
+        [
+          {"title": "Banner"},
+          {"title": "朝颜", "author": "Nayu_dada", "model": "anima"},
+          {"title": "浮光", "author": "晓湮Daybreak_Dawn", "model": "krea2"}
+        ]
+      </script>
       <div id="examples"></div>
       <template id="exampleRow">
         <button type="button" class="example">
@@ -92,13 +141,14 @@
   <div class="about-body">
     <div class="about-brand">
       <svg width="50" height="50" viewBox="0 0 36 36" aria-hidden="true"><use href="#studioMark"/></svg>
-      <div><h2>Nibelle <span>Studio</span></h2><p>v__STUDIO_VERSION__</p></div>
+      <div><h2>Nibelle <span>Studio</span></h2><p id="studioVersion">v0.1.0</p></div>
       <button id="closeAbout" class="icon" aria-label="关闭关于浮窗" autofocus><i data-icon="close"></i></button>
     </div>
     <dl>
       <dt>作者</dt><dd>luern0313</dd>
       <dt>GitHub</dt><dd><a href="https://github.com/luern0313/Nibelle-Studio" target="_blank" rel="noopener noreferrer">luern0313/<wbr><span>Nibelle-Studio<i data-icon="external"></i></span></a></dd>
       <dt>当前 GPU</dt><dd id="gpuName" aria-live="polite">初始化中…</dd>
+      <dt>许可</dt><dd><a href="LICENSE" target="_blank" rel="noopener">MIT</a>　<a href="THIRD-PARTY.txt" target="_blank" rel="noopener">第三方声明</a></dd>
     </dl>
   </div>
   <footer id="gpuMessage" hidden>
@@ -144,6 +194,5 @@
     <button class="icon" data-pb="exit" aria-label="退出演示" title="退出演示 (Esc)"><i data-icon="close"></i></button>
   </div>
 </dialog>
-<script>/*__PLAYBACK__*/</script>
-<script id="rendererSource">/*__RENDERER__*/</script><script>/*__CAMERA__*/</script><script>/*__LAYER_MODEL__*/</script><script>/*__LAYER_STACK__*/</script><script type="application/octet-stream" id="gpuWasm">__GPU_WASM__</script><script type="text/plain" id="gpuWorkerSource">/*__GPU_BINDINGS__*/
-/*__GPU_WORKER__*/</script><script>/*__GPU_STUDIO__*/</script><script>/*__LAYER_THUMBNAILS__*/</script><script>/*__PANEL_SCRIPT__*/</script><script>/*__BRUSH_PANEL__*/</script><script>/*__LAYERS__*/</script><script>/*__CANVAS_TOOLS__*/</script><script>/*__WORKSPACE__*/</script><script>/*__ABOUT__*/</script><script>/*__EXAMPLES__*/</script><script>/*__APP__*/</script></body></html>
+</body>
+</html>

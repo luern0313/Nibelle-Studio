@@ -1,5 +1,5 @@
 const {test}=require("node:test"),assert=require("node:assert/strict");
-const path=require("node:path"),{pathToFileURL}=require("node:url"),fs=require("node:fs");
+const path=require("node:path"),{studioURL}=require("./tests/studio-entry.cjs"),fs=require("node:fs");
 const {chromium}=require("playwright"),{launchOptions}=require("./render_png.cjs");
 test("offline Studio: opening, zoom, PNG export, native compositing and brush coordinates",async()=>{
   const browser=await chromium.launch(launchOptions());
@@ -7,7 +7,7 @@ test("offline Studio: opening, zoom, PNG export, native compositing and brush co
     const page=await browser.newPage({viewport:{width:1200,height:800},deviceScaleFactor:1});
     await require("./tests/gpu-view.cjs").installGPUReadback(page);
     const errors=[];page.on("pageerror",e=>errors.push(e.message));
-    await page.goto(pathToFileURL(path.join(__dirname,"studio.html")).href);
+    await page.goto(studioURL);
     assert.equal(await page.getByRole("tab").count(),0);
     assert(await page.locator("#emptyState").isVisible());
     assert(await page.locator("#export").isDisabled());

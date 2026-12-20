@@ -2,7 +2,7 @@ const {gpuAvailable}=require("./tests/gpu-view.cjs");
 const assert=require("node:assert/strict");
 const {test}=require("node:test");
 const {readFile}=require("node:fs/promises");
-const path=require("node:path"),{pathToFileURL}=require("node:url");
+const {studioURL}=require("./tests/studio-entry.cjs");
 const {chromium}=require("playwright"),{launchOptions}=require("./render_png.cjs");
 
 const svg='<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100">'+
@@ -18,7 +18,7 @@ const action=(p,id,kind)=>row(p,id).locator('[data-action="'+kind+'"]');
 
 async function openStudio(page,backend,t){
   await page.addInitScript(b=>localStorage.setItem("nibelle-renderer",b),backend);
-  await page.goto(pathToFileURL(path.join(__dirname,"studio.html")).href);
+  await page.goto(studioURL);
   if(await gpuAvailable(page))return true;
   const hardware=await page.evaluate(async()=>{const a=await navigator.gpu?.requestAdapter();return a&&!a.info?.isFallbackAdapter&&!a.isFallbackAdapter});
   if(backend==="gpu"&&!hardware){t.skip("没有硬件 WebGPU 适配器");return false}

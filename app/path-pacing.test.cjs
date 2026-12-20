@@ -1,6 +1,6 @@
 "use strict";
 const {test}=require("node:test"),assert=require("node:assert/strict");
-const path=require("node:path"),{pathToFileURL}=require("node:url");
+const {studioURL}=require("./tests/studio-entry.cjs");
 const {chromium}=require("playwright"),{launchOptions}=require("./render_png.cjs");
 const {gpuAvailable}=require("./tests/gpu-view.cjs");
 
@@ -8,7 +8,7 @@ test("a single complex SVG element can be cancelled before any GPU command is en
   const browser=await chromium.launch(launchOptions());
   try{
     const page=await browser.newPage();
-    await page.goto(pathToFileURL(path.join(__dirname,"studio.html")).href);
+    await page.goto(studioURL);
     if(!await gpuAvailable(page)||!await page.evaluate(()=>StudioGpu.prefetchEnabled)){
       t.skip("没有硬件 Worker WebGPU");return;
     }

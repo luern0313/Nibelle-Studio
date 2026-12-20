@@ -1,6 +1,6 @@
 "use strict";
 const test=require("node:test"),assert=require("node:assert/strict");
-const path=require("node:path"),{pathToFileURL}=require("node:url");
+const path=require("node:path"),{studioURL}=require("./tests/studio-entry.cjs");
 const {chromium}=require("playwright");
 const {launchOptions}=require("./cli/renderer.cjs");
 const {multiShaderPackage}=require("./tests/shader-study.cjs");
@@ -12,7 +12,7 @@ test("细线树用首项和余数预览，展开后逐处开关，参数只在�
     const page=await browser.newPage({viewport:{width:1100,height:850}});
     page.setDefaultTimeout(6000);
     const errors=[];page.on("pageerror",e=>errors.push(String(e)));
-    await page.goto(pathToFileURL(path.join(__dirname,"studio.html")).href);
+    await page.goto(studioURL);
     await page.locator("#file").setInputFiles(art);
     await page.waitForFunction(name=>document.querySelector("#view").dataset.quality==="exact"&&document.querySelector("#filename")?.textContent===name,path.basename(art));
     const row=id=>page.locator('[data-layer-id="'+id+'"]');

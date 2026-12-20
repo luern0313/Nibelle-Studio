@@ -1,6 +1,6 @@
 const {gpuAvailable}=require("./tests/gpu-view.cjs");
 const {test}=require("node:test"),assert=require("node:assert/strict");
-const path=require("node:path"),{pathToFileURL}=require("node:url"),{chromium}=require("playwright");
+const {studioURL}=require("./tests/studio-entry.cjs"),{chromium}=require("playwright");
 const {launchOptions}=require("./render_png.cjs");
 
 test("square layer thumbnails include folded children and follow group visibility",async()=>{
@@ -8,7 +8,7 @@ test("square layer thumbnails include folded children and follow group visibilit
   try{
     const page=await browser.newPage({viewport:{width:1100,height:780}});
 
-    await page.goto(pathToFileURL(path.join(__dirname,"studio.html")).href);
+    await page.goto(studioURL);
     await page.evaluate(()=>{
       window.generatedThumbnails=new Set();
       const make=LayerThumbnails.prototype.make;
@@ -61,7 +61,7 @@ test("GPU thumbnails follow newly expanded rows and refresh a group edited just 
   const browser=await chromium.launch(launchOptions());
   try{
     const page=await browser.newPage({viewport:{width:1100,height:780}});
-    await page.goto(pathToFileURL(path.join(__dirname,"studio.html")).href);
+    await page.goto(studioURL);
     if(!await gpuAvailable(page)){
       if(!await page.evaluate(async()=>Boolean(await navigator.gpu?.requestAdapter()))){t.skip("没有可用 WebGPU 适配器");return}
       assert.fail(await page.locator("#toast").textContent());

@@ -130,7 +130,7 @@ python -m venv app/.venv
 
 ## 笔刷轮廓导出
 
-要在普通 SVG 查看器里检查一笔的展开轮廓，可以用本工具把独立场景中受支持的开放笔迹转换为闭合矢量路径。查看整幅 Nibelle 作品可打开 [Studio](../studio.html)。
+要在普通 SVG 查看器里检查一笔的展开轮廓，可以用本工具把独立场景中受支持的开放笔迹转换为闭合矢量路径。查看整幅 Nibelle 作品可打开 [Studio](../studio/index.html)。
 
 ### 调研与设计选择
 

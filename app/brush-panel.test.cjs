@@ -1,13 +1,12 @@
 "use strict";
 const test=require("node:test"),assert=require("node:assert/strict");
 const fs=require("node:fs"),path=require("node:path");
-const {pathToFileURL}=require("node:url");
+const {studioURL}=require("./tests/studio-entry.cjs");
 const {chromium}=require("playwright"),{launchOptions}=require("./cli/renderer.cjs");
 const {gpuAvailable}=require("./tests/gpu-view.cjs");
 const {sample,native,shaderWorkdir}=require("./tests/shader-study.cjs");
 const {comparePng,readPng,savePng}=require("./tests/studio-png.cjs");
 
-const studio=pathToFileURL(path.join(__dirname,"studio.html")).href;
 const item=(page,id)=>page.locator('#brushList [data-preset-id="'+id+'"]');
 const shaderDetail=(card,label)=>card.locator(".lp-desc-row").filter({has:card.page().locator("dt",{hasText:label})}).locator("dd");
 async function hoverTexture(brush){
@@ -63,7 +62,7 @@ test("设备恢复会重新建笔刷样张，离开笔刷页会中断正在绘�
   const browser=await chromium.launch(launchOptions());
   try{
     const page=await browser.newPage({viewport:{width:1280,height:900}});
-    await page.goto(studio);
+    await page.goto(studioURL);
     if(!await gpuAvailable(page)||!await page.evaluate(()=>StudioGpu.prefetchEnabled)){t.skip("没有硬件 Worker WebGPU");return;}
     const defs=Array.from({length:65},(_,i)=>'<nib:preset id="p'+i+'" extends="sys-pen"/>').join("");
     const xml='<svg xmlns="http://www.w3.org/2000/svg" xmlns:nib="urn:nibelle:paint:2" data-nibelle-version="2" width="8" height="8"><defs>'+defs+'</defs><rect width="8" height="8" fill="red"/></svg>';
@@ -106,7 +105,7 @@ test("取消后恢复纹理设置时，整批笔刷行和展开样张保留同�
   const browser=await chromium.launch(launchOptions());
   try{
     const page=await browser.newPage({viewport:{width:1280,height:900}});
-    await page.goto(studio);
+    await page.goto(studioURL);
     const extra=Array.from({length:34},(_,i)=>'<nib:preset id="extra-'+i+'" extends="sys-pen"/>').join("");
     await open(page,{...mixedBrushes,buffer:Buffer.from(mixedBrushes.buffer.toString().replace("</defs>",extra+"</defs>"))});
     const hair=item(page,"hair"),toggle=hair.locator(".bp-toggle"),row=hair.locator(".bp-sample canvas"),large=hair.locator(".bp-large");
@@ -149,7 +148,7 @@ test("笔刷列表按引擎类型分组，列出未使用的预设、继承的�
   try{
     const page=await browser.newPage({viewport:{width:1280,height:900}});
     const errors=[];page.on("pageerror",e=>errors.push(String(e)));
-    await page.goto(studio);
+    await page.goto(studioURL);
     assert.ok(await gpuAvailable(page),await page.locator("#toast").textContent());
     await open(page,mixedBrushes);
     // The brush page sits between the layer and information pages; one page shows at a time.
@@ -252,7 +251,7 @@ test("关闭笔刷纹理作用于该笔的全部笔迹，单笔覆盖、导出�
   try{
     const page=await browser.newPage({viewport:{width:1280,height:900},acceptDownloads:true});
     const errors=[];page.on("pageerror",e=>errors.push(String(e)));
-    await page.goto(studio);
+    await page.goto(studioURL);
     assert.ok(await gpuAvailable(page),await page.locator("#toast").textContent());
     await open(page,art);
     const ready=()=>page.waitForFunction(()=>document.querySelector("#view").dataset.quality==="exact");
@@ -308,7 +307,7 @@ test("拖动侧栏时笔刷页随宽度重排，样张保留像素，松手后�
   try{
     const page=await browser.newPage({viewport:{width:1280,height:900}});
     const errors=[];page.on("pageerror",e=>errors.push(String(e)));
-    await page.goto(studio);
+    await page.goto(studioURL);
     assert.ok(await gpuAvailable(page),await page.locator("#toast").textContent());
     await open(page,mixedBrushes);
     // The page's device pixel ratio is 1, so a row sample's pixels equal its CSS size.

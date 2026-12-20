@@ -1,8 +1,8 @@
 # Nibelle Studio
 
-可以[在线打开 Nibelle Studio](https://luern0313.github.io/Nibelle-Studio/)，也可以下载 [studio.html](studio.html) 离线使用。点「打开文件」多选或拖入本地 `.nibl` 和 `.svg` 文件，每份画稿会打开一个标签。在线版和离线版各自保存工作区。
+可以[在线打开 Nibelle Studio](https://luern0313.github.io/Nibelle-Studio/)，也可以下载仓库，在支持 WebGPU 且启用硬件加速的浏览器中双击打开 [app/studio/index.html](studio/index.html)。离线使用只需保留完整的 [studio 文件夹](studio/)，无需安装开发工具或启动本地服务器。
 
-想先试用，可以在空白工作区点《Banner》《朝颜》或《浮光》。列表先显示预览，点选后才加载这幅画稿。离线试用需保留 `studio.html` 旁的 [studio/examples/](studio/examples/) 目录。只下载 HTML 时，示例列表会隐藏，仍可打开自己的画稿。
+在空白工作区点《Banner》《朝颜》或《浮光》即可试用。列表先显示预览，点选后才加载这幅画稿。也可以点「打开文件」多选或拖入本地 `.nibl` 和 `.svg` 文件，每份画稿会打开一个标签。
 
 创作和临摹由 AI 完成。新手指引中的 [GitHub Releases](https://github.com/luern0313/Nibelle-Studio/releases) 链接需要联网。安装 Skill 后，在 AI 助手里用 `$nibelle` 描述要画的内容，或附上参考图让 AI 临摹。用 Studio 打开生成的 `.nibl` 画稿。
 
@@ -10,7 +10,9 @@
 
 点击标签名称切换，点击标签旁的「×」关闭。每个标签保留自己的视口、图层状态和所选原图。在底部点「打开原图」，再按住「对比原图」临时显示图片，松手恢复画稿。关闭最后一个标签后，画布区域重新显示新手指引和可用的示例，侧栏保留当前宽度与展开或收起状态。
 
-同一浏览器重新打开这个页面时，会恢复尚未关闭的标签、上次读取的画稿和对应原图。点底部刷新图标，示例会重新载入打开时的副本，本地文件会重新读盘，浏览器可能要求授权或重新选择文件。刷新会还原文件里的图层状态，继续使用当前标签的原图。
+同一浏览器重新打开这个页面时，会恢复尚未关闭的标签、上次读取的画稿和对应原图。在线版和离线版各自保存工作区。换用新入口或移动文件夹后，如果没有恢复原来的标签，请重新打开原稿。
+
+点底部刷新图标，示例会重新载入打开时的副本，本地文件会重新读盘，浏览器可能要求授权或重新选择文件。刷新会还原文件里的图层状态，继续使用当前标签的原图。
 
 「导出 PNG」按源画布的完整尺寸重新计算，可选 1、2、4 倍。关闭导出框可取消本次导出，随后可以继续缩放查看。棋盘格仅用于观察透明区域。右侧统计来自当前文件，路径和渐变数量包含定义区的元素。
 
@@ -159,12 +161,12 @@ GPU 笔刷沿笔路计算压力、收锋、着墨及断墨，并执行作品挂�
 
 临摹时可用 `inspect` 查看图层与坐标、`ref` 生成原图裁片、`render` 合成指定图层、`compare` 复核修改。有可疑笔迹时可用 `diagnose` 按 ID 在一个区域内批量测量。[命令与可运行的笔刷示例](cli/README.md)
 
-从项目根目录运行 `python app/build_studio.py`，以仓库自带的 `studio/wasm/nibelle.js` 和 `studio/wasm/nibelle_bg.wasm` 重打离线页面。此步骤只用 Python 标准库。修改 Rust 或 WGSL 后用 `python renderer/build.py --web` 更新 Web 产物，也可用 `python renderer/build.py --native --web` 同时更新原生分发。
+修改 `app/studio/` 中的 HTML、CSS 或 JavaScript 后，刷新页面即可看到变化。修改 Rust 或 WGSL 后，在项目根目录运行 `python renderer/build.py --web` 更新 Web 引擎，也可用 `python renderer/build.py --native --web` 同时更新原生分发。
 
 以下 PNG 命令使用原生 CLI。浏览器回归使用 Node.js、Playwright 和 Chromium。
 
 ```powershell
-python app/build_studio.py
+python .github/scripts/verify_studio.py
 node app/render_png.cjs app/tests/fixtures/brush-swatch.svg stroke.png 1
 node --test app/studio.test.cjs
 ```

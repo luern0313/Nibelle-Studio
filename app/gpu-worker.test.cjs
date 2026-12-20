@@ -1,16 +1,15 @@
 "use strict";
 const {test}=require("node:test"), assert=require("node:assert/strict");
-const path=require("node:path"), {pathToFileURL}=require("node:url");
+const path=require("node:path"), {studioDir,studioURL}=require("./tests/studio-entry.cjs");
 const {chromium}=require("playwright");
 const {launchOptions}=require("./cli/renderer.cjs");
 const {gpuAvailable}=require("./tests/gpu-view.cjs");
-const studio=pathToFileURL(path.join(__dirname,"studio.html")).href;
 
 test("superseding a job stops the active Rust planner at a worker checkpoint",async t=>{
   const browser=await chromium.launch(launchOptions());
   try{
     const page=await browser.newPage();
-    await page.goto(studio);
+    await page.goto(studioURL);
     if(!await gpuAvailable(page)||!await page.evaluate(()=>StudioGpu.prefetchEnabled)){
       t.skip("没有硬件 Worker WebGPU");return;
     }
@@ -66,7 +65,7 @@ test("a browser with Window-only WebGPU keeps rendering the offline document",as
   try{
     const page=await browser.newPage();
     await page.addInitScript(()=>{window.Worker=class{constructor(){throw Error("Worker unavailable");}};});
-    await page.goto(studio);
+    await page.goto(studioURL);
     if(!await gpuAvailable(page)){
       if(!await page.evaluate(async()=>Boolean(await navigator.gpu?.requestAdapter()))){t.skip("没有硬件 WebGPU");return;}
       assert.fail(await page.locator("#toast").textContent());
@@ -82,19 +81,34 @@ test("a browser with Window-only WebGPU keeps rendering the offline document",as
   }finally{await browser.close();}
 });
 
-test("a hosted Studio subdirectory needs only the bundled HTML for WebGPU preview",async t=>{
+test("a hosted Studio loads its scripts, previews and binary WASM under the project URL",async t=>{
   const browser=await chromium.launch(launchOptions());
   try{
-    const page=await browser.newPage(),url="https://nibelle.test/studio/offline/studio.html",external=[];
-    await page.route(/^https?:/,route=>{
-      if(route.request().url()===url)return route.fulfill({path:path.join(__dirname,"studio.html"),contentType:"text/html; charset=utf-8"});
-      external.push(route.request().url());return route.abort();
+    const page=await browser.newPage(),url="https://nibelle.test/Nibelle-Studio/";
+    const requested=new Set(),external=[];
+    await page.context().route(/^https?:/,route=>{
+      const href=route.request().url();
+      const relative=decodeURIComponent(href.slice(url.length))||"index.html";
+      const file=path.resolve(studioDir,relative);
+      if(!href.startsWith(url)||!file.startsWith(studioDir+path.sep)){
+        external.push(href);
+        return route.abort();
+      }
+      requested.add(relative);
+      return route.fulfill({path:file});
     });
     await page.goto(url);
     if(!await gpuAvailable(page)){
       if(!await page.evaluate(async()=>Boolean(await navigator.gpu?.requestAdapter()))){t.skip("没有硬件 WebGPU");return;}
-      assert.fail(await page.locator("#toast").textContent());
+      assert.fail(await page.locator("#welcomeError").textContent());
     }
+    await page.waitForFunction(()=>{
+      const previews=document.querySelectorAll(".example img");
+      return previews.length>0&&[...previews].every(img=>img.naturalWidth);
+    });
+    assert(requested.has("wasm/nibelle_bg.wasm"));
+    assert(!requested.has("wasm/nibelle_bg.wasm.js"));
+    assert(![...requested].some(file=>file.startsWith("examples/")&&file.endsWith(".js")));
     await page.locator("#file").setInputFiles(path.join(__dirname,"tests/fixtures/layered-geometry.svg"));
     await page.waitForFunction(()=>document.querySelector("#view").dataset.quality==="exact");
     assert.deepEqual(external,[]);
@@ -117,7 +131,7 @@ for(const windowOnly of [false,true]){
           }
         };
       },windowOnly);
-      await page.goto(studio);
+      await page.goto(studioURL);
       if(!await gpuAvailable(page)){
         if(!await page.evaluate(async()=>Boolean(await navigator.gpu?.requestAdapter()))){t.skip("没有硬件 WebGPU");return;}
         assert.fail(await page.locator("#toast").textContent());
@@ -140,7 +154,7 @@ test("closing PNG export stops after the in-flight tile and releases the viewpor
   try{
     const page=await browser.newPage(),downloads=[];
     page.on("download",download=>downloads.push(download));
-    await page.goto(studio);
+    await page.goto(studioURL);
     if(!await gpuAvailable(page)||!await page.evaluate(()=>StudioGpu.prefetchEnabled)){
       t.skip("没有硬件 Worker WebGPU");return;
     }

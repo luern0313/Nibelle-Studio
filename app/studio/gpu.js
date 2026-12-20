@@ -91,9 +91,28 @@ const StudioGpu = (() => {
     }
   }
 
+  async function wasmSource() {
+    const url = new URL("wasm/nibelle_bg.wasm", document.baseURI);
+    if (url.protocol !== "file:") return {url:url.href};
+
+    // Local scripts can supply bytes even when fetch(file:) is blocked.
+    const script = document.createElement("script");
+    script.src = url.href + ".js";
+    try {
+      await new Promise((resolve, reject) => {
+        script.onload = resolve;
+        script.onerror = () => reject(Error("无法读取离线引擎，请保留完整的 Studio 目录"));
+        document.head.append(script);
+      });
+      if (!script.wasm) throw Error("离线引擎数据为空");
+      return {base64:script.wasm};
+    } finally {
+      script.remove();
+    }
+  }
+
   async function startService(inWindow) {
-    const code = document.getElementById("gpuWorkerSource").textContent;
-    const url = URL.createObjectURL(new Blob([code, inWindow ? "\nexport { createGpuEndpoint };" : ""], {type:"text/javascript"}));
+    const url = gpuServiceURL(inWindow);
     try {
       if (!inWindow) return new RenderQueue(new Worker(url, {name:"Nibelle WebGPU"}), false);
       // Browsers exposing WebGPU only on Window use the same paced painter.
@@ -119,7 +138,7 @@ const StudioGpu = (() => {
     startup = (async () => {
       if (!navigator.gpu) throw Error("浏览器未提供 WebGPU");
       service?.close(aborted());
-      const init = {wasm:document.getElementById("gpuWasm").textContent.trim(), restore:[...live.values()]};
+      const init = {wasm:await wasmSource(), restore:[...live.values()]};
       for (const inWindow of [false,true]) {
         let queue;
         try {

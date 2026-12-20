@@ -1,6 +1,6 @@
 const {test}=require("node:test"),assert=require("node:assert/strict");
-const fs=require("node:fs"),path=require("node:path");
-const {pathToFileURL}=require("node:url"),{chromium}=require("playwright");
+const fs=require("node:fs");
+const {studioURL}=require("./tests/studio-entry.cjs"),{chromium}=require("playwright");
 const {launchOptions}=require("./render_png.cjs");
 
 test("studio tabs retain the camera, layer baseline and original image across switches",async()=>{
@@ -10,7 +10,7 @@ test("studio tabs retain the camera, layer baseline and original image across sw
     const errors=[];
     page.on("pageerror",error=>errors.push(error.message));
 
-    await page.goto(pathToFileURL(path.join(__dirname,"studio.html")).href);
+    await page.goto(studioURL);
     const picker=page.locator("#file"),referencePicker=page.locator("#referenceFile");
     const compare=page.getByRole("button",{name:"对比原图"});
     const tab=name=>page.getByRole("tab",{name,exact:true});

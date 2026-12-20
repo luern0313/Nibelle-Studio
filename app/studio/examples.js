@@ -1,7 +1,7 @@
 "use strict";
 
 const StudioExamples = (() => {
-  const folder = "studio/examples/";
+  const folder = "examples/";
   const loadTimeoutMs = 30000;
   let pending = null;
 
@@ -19,11 +19,7 @@ const StudioExamples = (() => {
       } else credit.remove();
 
       const preview = button.querySelector("img");
-      preview.onerror = () => {
-        // A standalone download of studio.html has no example directory.
-        if (location.protocol === "file:") button.remove();
-        else preview.hidden = true;
-      };
+      preview.onerror = () => { preview.hidden = true; };
       preview.src = folder + title + ".png";
       button.onclick = () => select(title, button, actions);
       list.append(button);

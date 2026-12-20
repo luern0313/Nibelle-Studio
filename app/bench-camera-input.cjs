@@ -1,5 +1,6 @@
 // Drive native Chromium pointer and wheel events for three seconds at 60 inputs per second.
 // Count distinct camera poses submitted by the Studio, not idle rAF callbacks or physical scan-outs.
+const {studioPath}=require("./tests/studio-entry.cjs");
 const {chromium}=require('playwright'),path=require('node:path'),{pathToFileURL}=require('node:url');
 const opts=require('./render_png.cjs').launchOptions();
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -33,7 +34,7 @@ async function measureReturn(page,x,y){
      if(pose!==timings.pose){timings.pose=pose;timings.updates.push(performance.now());timings.latencies.push(performance.now()-timings.last)}
    });
  });
- await page.goto(pathToFileURL(path.resolve(process.argv[2]||path.join(__dirname,'studio.html'))).href);
+ await page.goto(pathToFileURL(path.resolve(process.argv[2]||studioPath)).href);
  await page.locator('#file').setInputFiles(drawing);
  await page.waitForFunction(name=>document.querySelector('#filename')?.textContent===name&&document.querySelector('#view').dataset.quality==='exact',path.basename(drawing));
  await page.evaluate(()=>{

@@ -2,7 +2,7 @@
 const {gpuAvailable}=require("./tests/gpu-view.cjs");
 const test=require("node:test"),assert=require("node:assert/strict");
 const fs=require("node:fs"),path=require("node:path");
-const {pathToFileURL}=require("node:url");
+const {studioURL}=require("./tests/studio-entry.cjs");
 const {chromium}=require("playwright"),{launchOptions}=require("./cli/renderer.cjs");
 const {sample,native,shaderWorkdir,multiShaderPackage}=require("./tests/shader-study.cjs");
 const {comparePng,readPng,savePng}=require("./tests/studio-png.cjs");
@@ -15,7 +15,7 @@ test("Studio opens a shader package, previews its bindings and exports the curre
   try{
     const page=await browser.newPage({viewport:{width:1280,height:780},acceptDownloads:true});
     const errors=[];page.on("pageerror",e=>errors.push(String(e)));
-    await page.goto(pathToFileURL(path.join(__dirname,"studio.html")).href);
+    await page.goto(studioURL);
     assert.ok(await gpuAvailable(page),await page.locator("#toast").textContent());
     await page.locator("#file").setInputFiles(art);
     const ready=()=>page.waitForFunction(()=>document.querySelector("#view")?.dataset.quality==="exact",null,{timeout:15000});
@@ -103,7 +103,7 @@ test("多 Shader 样包逐处切换六个额外挂载，Studio 导出与原生 G
   const browser = await chromium.launch(launchOptions());
   try {
     const page = await browser.newPage({viewport: {width: 1280, height: 800}});
-    await page.goto(pathToFileURL(path.join(__dirname, "studio.html")).href);
+    await page.goto(studioURL);
     await page.locator("#file").setInputFiles(art);
     const ready = () => page.waitForFunction(name =>
       document.querySelector("#filename")?.textContent === name &&
@@ -152,7 +152,7 @@ test("正式图层行、参数卡、聚焦和触屏长按使用同一个挂载�
     const page=await browser.newPage({viewport:{width:1120,height:800},hasTouch:true});
     page.setDefaultTimeout(9000);
     const errors=[];page.on("pageerror",e=>errors.push(String(e)));
-    await page.goto(pathToFileURL(path.join(__dirname,"studio.html")).href);
+    await page.goto(studioURL);
     assert.equal(await page.locator(".scheme-switch,.fi-dialog,.fi-open").count(),0);
     await page.evaluate(()=>{
       const preview=StudioGpu.bindingPreview;

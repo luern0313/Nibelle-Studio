@@ -1,13 +1,12 @@
 const {test}=require("node:test"),assert=require("node:assert/strict");
-const {chromium}=require("playwright"),path=require("node:path"),{pathToFileURL}=require("node:url");
+const {chromium}=require("playwright"),{studioURL}=require("./tests/studio-entry.cjs");
 const {launchOptions}=require("./render_png.cjs");
-const studio=pathToFileURL(path.join(__dirname,"studio.html")).href;
 
 test("settled inverse wheel steps reuse the original zoom level",async()=>{
   const browser=await chromium.launch(launchOptions());
   try{
     const page=await browser.newPage({viewport:{width:1120,height:800}});
-    await page.goto(studio);await page.waitForFunction(()=>StudioGpu.enabled);
+    await page.goto(studioURL);await page.waitForFunction(()=>StudioGpu.enabled);
     await page.evaluate(()=>{
       const paint=StudioGpu.renderBitmap,draw=GpuCameraPreview.prototype.draw;
       window.viewJobs=[];
@@ -37,7 +36,7 @@ test("one merged viewport, then only its exposed strip; reversing uses resident 
   const browser=await chromium.launch(launchOptions());
   try{
     const page=await browser.newPage({viewport:{width:1060,height:750},deviceScaleFactor:1});
-    await page.goto(studio);
+    await page.goto(studioURL);
     await page.waitForFunction(()=>StudioGpu.enabled);
     await page.evaluate(()=>{
       window.jobs=[];const original=StudioGpu.renderBitmap,draw=GpuCameraPreview.prototype.draw;
@@ -95,7 +94,7 @@ test("one merged viewport, then only its exposed strip; reversing uses resident 
 test("tile ownership, phase, LRU and partially invalidated regions",async()=>{
   const browser=await chromium.launch(launchOptions());
   try{
-    const page=await browser.newPage();await page.goto(studio);
+    const page=await browser.newPage();await page.goto(studioURL);
     const r=await page.evaluate(()=>{
       const cache=CameraTileCache,scene={width:1800,height:600};
       const doc=cache.document(scene,"{}",1),cam={s:1,x:.25,y:.5,w:500,h:450};
@@ -124,7 +123,7 @@ test("idle work completes a nearly visible document and only follows the pan at 
   const browser=await chromium.launch(launchOptions());
   try{
     const page=await browser.newPage({viewport:{width:1060,height:750},deviceScaleFactor:1});
-    await page.goto(studio);await page.waitForFunction(()=>StudioGpu.enabled);
+    await page.goto(studioURL);await page.waitForFunction(()=>StudioGpu.enabled);
     await page.evaluate(()=>{
       const draw=GpuCameraPreview.prototype.draw;
       GpuCameraPreview.prototype.draw=function(canvas,v,...args){
@@ -162,7 +161,7 @@ test("moving cached strips, transparent pixels and the old viewport cover each d
   const browser=await chromium.launch(launchOptions());
   try{
     const page=await browser.newPage({viewport:{width:800,height:400}});
-    await page.goto(studio);
+    await page.goto(studioURL);
     await page.evaluate(()=>{
       const fixture=document.createElement("div");fixture.id="strip-fixture";
       fixture.style.cssText="position:fixed;top:0;left:0;width:150px;height:50px;background:white;z-index:1000";

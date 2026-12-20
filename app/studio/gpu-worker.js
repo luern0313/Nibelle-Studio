@@ -105,8 +105,11 @@ function createGpuEndpoint(send, inWindow = false) {
         if (!navigator.gpu) throw Error("浏览器未向渲染线程提供 WebGPU");
         const adapter = await navigator.gpu.requestAdapter({powerPreference:"high-performance"});
         if (!adapter || adapter.info?.isFallbackAdapter || adapter.isFallbackAdapter) throw Error("未找到硬件 WebGPU 适配器");
-        const bytes = Uint8Array.from(atob(args.wasm), c => c.charCodeAt(0));
-        await wasm_bindgen({module_or_path:bytes});
+        const {url, base64} = args.wasm;
+        const input = url ?? (Uint8Array.fromBase64
+          ? Uint8Array.fromBase64(base64)
+          : Uint8Array.from(atob(base64), c => c.charCodeAt(0)));
+        await wasm_bindgen({module_or_path:input});
         renderEngine = await wasm_bindgen.GpuEngine.open();
         // Adapter acquisition alone does not prove that this context can present
         // and transfer WebGPU pixels. Probe the actual display path before use.
@@ -205,6 +208,20 @@ function createGpuEndpoint(send, inWindow = false) {
   }};
 }
 
-const gpuEndpoint = typeof document === "undefined"
-  ? createGpuEndpoint((value, transfer) => postMessage(value, transfer || [])) : null;
-if (gpuEndpoint) self.onmessage = ({data}) => gpuEndpoint.receive(data);
+function startGpuWorker() {
+  const endpoint = createGpuEndpoint((value, transfer) => postMessage(value, transfer || []));
+  self.onmessage = ({data}) => endpoint.receive(data);
+  return endpoint;
+}
+
+// A file: page cannot import worker scripts by path. Both GPU routes run
+// these same self-contained functions with a fresh wasm-bindgen instance.
+function gpuServiceURL(inWindow) {
+  const source = [
+    '"use strict";',
+    `const wasm_bindgen = (${createNibelleBindings})();`,
+    createGpuEndpoint.toString(),
+    inWindow ? "export { createGpuEndpoint };" : `const gpuEndpoint = (${startGpuWorker})();`,
+  ];
+  return URL.createObjectURL(new Blob([source.join("\n")], {type:"text/javascript"}));
+}

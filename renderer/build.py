@@ -1,13 +1,13 @@
-"""Build and stage the shared renderer into the two offline deliveries."""
+"""Build and stage the shared renderer for the CLI, Skill and Studio."""
 import argparse
+from base64 import b64encode
 import json
 import os
 from pathlib import Path
 import platform
 import shutil
 import subprocess
-import sys
-from tempfile import gettempdir
+from tempfile import gettempdir, TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -109,6 +109,27 @@ def stage_native_support():
             target.write_text(notices, encoding="utf-8")
 
 
+def stage_web(bindgen: Path):
+    """Publish both WebGPU loading paths from the same wasm-bindgen output."""
+    studio = APP / "studio"
+    wasm = studio / "wasm"
+    wasm.mkdir(exist_ok=True)
+    source = (bindgen / "nibelle.js").read_text(encoding="utf-8")
+    binary = (bindgen / "nibelle_bg.wasm").read_bytes()
+    # The classic wasm-bindgen output must run inside each new GPU service.
+    (wasm / "nibelle.js").write_text(
+        "function createNibelleBindings() {\n" + source + "\nreturn wasm_bindgen;\n}\n",
+        encoding="utf-8", newline="\n",
+    )
+    (wasm / "nibelle_bg.wasm").write_bytes(binary)
+    encoded = b64encode(binary).decode("ascii")
+    (wasm / "nibelle_bg.wasm.js").write_text(
+        f'document.currentScript.wasm = "{encoded}";\n', encoding="utf-8", newline="\n",
+    )
+    shutil.copyfile(ROOT / "LICENSE", studio / "LICENSE")
+    shutil.copyfile(MANIFEST.with_name("THIRD-PARTY.txt"), studio / "THIRD-PARTY.txt")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--web", action="store_true")
@@ -135,11 +156,11 @@ def main():
         wasm_target = "wasm32-unknown-unknown"
         subprocess.run(cargo + ["--lib", "--target", wasm_target], check=True,
                        env=remapped_cargo_env(os.environ, directory, wasm_target))
-        wasm_dir = APP / "studio/wasm"
-        subprocess.run(["wasm-bindgen", "--target", "no-modules", "--no-typescript", "--out-name", "nibelle",
-                        "--out-dir", str(wasm_dir),
-                        str(directory / wasm_target / "release/nibelle_engine.wasm")], check=True)
-        subprocess.run([sys.executable, "-B", str(APP / "build_studio.py")], check=True)
+        with TemporaryDirectory(prefix="nibelle-bindgen-") as bindgen:
+            subprocess.run(["wasm-bindgen", "--target", "no-modules", "--no-typescript", "--out-name", "nibelle",
+                            "--out-dir", bindgen, str(directory / wasm_target / "release/nibelle_engine.wasm")],
+                           check=True)
+            stage_web(Path(bindgen))
 
 
 if __name__ == "__main__":

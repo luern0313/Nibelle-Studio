@@ -1,12 +1,12 @@
 const {test}=require("node:test"),assert=require("node:assert/strict");
-const path=require("node:path"),{pathToFileURL}=require("node:url");
+const {studioURL}=require("./tests/studio-entry.cjs");
 const {chromium}=require("playwright"),{launchOptions}=require("./render_png.cjs");
 
 test("layer edits keep the last committed pixels moving until the newest overview arrives",async()=>{
   const browser=await chromium.launch(launchOptions());
   try{
     const page=await browser.newPage({viewport:{width:1120,height:780},deviceScaleFactor:1});
-    await page.goto(pathToFileURL(path.join(__dirname,"studio.html")).href);
+    await page.goto(studioURL);
     const ready=()=>page.waitForFunction(()=>document.querySelector("#view").dataset.quality==="exact");
     const art='<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100">'+
       '<rect id="base" width="160" height="100" fill="blue"/>'+
@@ -58,7 +58,7 @@ test("regional painting matches an independent composition through blur, masks, 
     // Preserve the original 970 × 754 GPU sample grid with the 46 px rail and 56 px header.
     const page=await browser.newPage({viewport:{width:1166,height:762},deviceScaleFactor:1.25});
     const support=require("./tests/gpu-view.cjs");await support.installGPUReadback(page);
-    await page.goto(pathToFileURL(path.join(__dirname,"studio.html")).href);
+    await page.goto(studioURL);
     const ready=()=>page.waitForFunction(()=>document.querySelector("#view")?.dataset.quality==="exact");
     const source='<svg xmlns="http://www.w3.org/2000/svg" xmlns:nib="urn:nibelle:paint:2" data-nibelle-version="2" width="320" height="220" viewBox="-20 0 300 200">'+
       '<defs><linearGradient id="fade"><stop stop-color="black"/><stop offset="1" stop-color="white"/></linearGradient>'+

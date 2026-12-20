@@ -1,3 +1,4 @@
+function createNibelleBindings() {
 let wasm_bindgen;
 (function() {
     const __exports = {};
@@ -2016,3 +2017,6 @@ let wasm_bindgen;
     wasm_bindgen = Object.assign(__wbg_init, { initSync }, __exports);
 
 })();
+
+return wasm_bindgen;
+}

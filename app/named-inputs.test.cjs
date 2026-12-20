@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const {pathToFileURL} = require("node:url");
+const {studioURL}=require("./tests/studio-entry.cjs");
 const {execFileSync} = require("node:child_process");
 const {chromium} = require("playwright");
 const {PNG} = require("playwright-core/lib/utilsBundle");
@@ -42,7 +42,7 @@ async function runStudio(t, mode) {
   page.setDefaultTimeout(15000);
   const errors = [];
   page.on("pageerror", e => errors.push(String(e)));
-  await page.goto(pathToFileURL(path.join(__dirname, "studio.html")).href);
+  await page.goto(studioURL);
   assert.ok(await gpuAvailable(page), await page.locator("#toast").textContent());
   await page.locator("#file").setInputFiles(art);
   try {

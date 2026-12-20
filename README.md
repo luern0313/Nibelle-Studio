@@ -14,7 +14,7 @@
 
 <h4>为 AI 设计的矢量绘画引擎</h4>
 
-**[在线打开 Nibelle Studio](https://luern0313.github.io/Nibelle-Studio/)**　[离线版](app/studio.html)
+**[在线打开 Nibelle Studio](https://luern0313.github.io/Nibelle-Studio/)**　[离线使用](<app/Nibelle Studio.md>)
 
 </div>
 
@@ -82,7 +82,7 @@ Shader（着色器）可以给画笔加纹理、给色面加材质、给图层�
 > [!TIP]
 > 只看画稿可以跳过 CLI。用支持 WebGPU 且已开启硬件加速的浏览器[打开 Studio](https://luern0313.github.io/Nibelle-Studio/)，点选《Banner》《朝颜》或《浮光》，也可以拖入自己的画稿。
 >
-> 离线使用时，在 [studio.html 文件页](app/studio.html) 点击「Download raw file」。想同时保留示例，请下载并解压仓库，打开其中的 `app/studio.html`。
+> 离线使用时，下载仓库并双击 [app/studio/index.html](app/studio/index.html)。也可以把整个 `app/studio/` 文件夹复制到其他位置，保留里面的脚本、样式、引擎和示例即可。
 
 ### 让 AI 从空白画布开始
 

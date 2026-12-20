@@ -5,9 +5,9 @@ Nibelle 是为 AI 设计的矢量绘画引擎。开放中心线和笔刷描述�
 ## 目录导航
 
 - `renderer/` 维护 Nibelle Engine、`.nibl` 作品包、WGSL 与共用笔库及构建脚本。改动 Rust 后按目标运行 `renderer/build.py --native` 或 `--web`。
-- `app/` 包含工作台、CLI、测试和示例。画布工具、点选与选中轮廓在 `app/studio/canvas-tools/`，图层面板在 `app/studio/layer-panel/`，侧栏笔刷页在 `app/studio/brush-panel/`。改动界面后用 `app/build_studio.py` 重建 `app/studio.html`，回归测试直接打开这个离线页面。
+- `app/` 包含工作台、CLI、测试和示例。画布工具、点选与选中轮廓在 `app/studio/canvas-tools/`，图层面板在 `app/studio/layer-panel/`，侧栏笔刷页在 `app/studio/brush-panel/`。工作台入口是 [app/studio/index.html](app/studio/index.html)，界面改动后直接刷新，回归测试和测速脚本通过 [studio-entry.cjs](app/tests/studio-entry.cjs) 定位入口。
 - `nibelle/` 存放通用绘画 Skill。用 Nibelle 创作、临摹或改稿前先读 [SKILL.md](nibelle/SKILL.md)。修改这套说明时先读[绘画技能维护](#绘画技能维护)。
-- [Pages 工作流](.github/workflows/pages.yml) 校验并发布 Studio 和示例画稿。示例名称、顺序和署名由[示例清单](app/studio/examples/catalog.json)统一维护。
+- [Pages 工作流](.github/workflows/pages.yml) 校验并直接发布整个 `app/studio/`，目录内只放可公开的运行文件。示例名称、顺序和署名在入口的 `exampleCatalog` 中维护，资源放在 `app/studio/examples/`。
 - [五平台原生构建](app/cli/README.md#五平台原生构建) 记录 CLI 的交叉构建、分发和验收范围。
 
 ## 文档维护

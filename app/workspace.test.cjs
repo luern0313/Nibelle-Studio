@@ -1,6 +1,6 @@
 const {test}=require("node:test"),assert=require("node:assert/strict");
 const fs=require("node:fs"),path=require("node:path");
-const {pathToFileURL}=require("node:url"),{chromium}=require("playwright");
+const {studioURL}=require("./tests/studio-entry.cjs"),{chromium}=require("playwright");
 const {launchOptions}=require("./render_png.cjs");
 
 test("工作区修复后可在同一页面重连，也会为数据库升级释放连接",async()=>{
@@ -44,7 +44,7 @@ test("offline workspace restores open drawings and references, and refresh reads
     context=await chromium.launchPersistentContext(path.join(folder,"profile"),{...launchOptions(),viewport:{width:1120,height:780}});
     page=context.pages()[0];
 
-    await page.goto(pathToFileURL(path.join(__dirname,"studio.html")).href);
+    await page.goto(studioURL);
   }
   try{
     await launch();

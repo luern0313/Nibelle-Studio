@@ -1,7 +1,8 @@
 "use strict";
-// node app/bench-canvas-tools.cjs [output-directory] [--baseline previous-studio.html] (--art-dir directory | --stress-only)
+// node app/bench-canvas-tools.cjs [output-directory] [--baseline previous/index.html] (--art-dir directory | --stress-only)
 // Opens the shipped offline page. Pointer, wheel, toolbar and tree input are real
 // Chromium events; the scene/camera taps below only read the Studio's live state.
+const {studioPath}=require("./tests/studio-entry.cjs");
 const assert=require("node:assert/strict"),path=require("node:path");
 const {tmpdir}=require("node:os");
 const {mkdir,readFile,writeFile}=require("node:fs/promises"),{pathToFileURL}=require("node:url");
@@ -12,7 +13,7 @@ const {gpuAvailable}=require("./tests/gpu-view.cjs");
 const {values,positionals}=parseArgs({options:{baseline:{type:"string"},"art-dir":{type:"string"},"stress-only":{type:"boolean"}},allowPositionals:true});
 if(!values["stress-only"]&&!values["art-dir"])throw Error("请用 --art-dir 指定包含 image_434.nibl 和 image_439.nibl 的目录，或用 --stress-only 只测压力场景");
 const out=path.resolve(positionals[0]??path.join(tmpdir(),"nibelle-canvas-tools"));
-const current=path.join(__dirname,"studio.html");
+const current=studioPath;
 const viewport={width:1440,height:900};
 const files=[
   {id:"434",target:"right-ringlets-middle-ringlet-edge-7",hover:"right-ringlets-crease-12",large:"stockings"},

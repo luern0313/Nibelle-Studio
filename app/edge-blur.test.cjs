@@ -1,7 +1,6 @@
 const {test}=require("node:test");
 const assert=require("node:assert/strict");
-const path=require("node:path");
-const {pathToFileURL}=require("node:url");
+const {studioURL}=require("./tests/studio-entry.cjs");
 const {chromium}=require("playwright");
 const {launchOptions}=require("./render_png.cjs");
 
@@ -10,7 +9,7 @@ test("native edge blur: coverage, scaling, clipping, group composition and previ
   try{
     const page=await browser.newPage();
     await require("./tests/gpu-view.cjs").installGPUReadback(page);
-    await page.goto(pathToFileURL(path.join(__dirname,"studio.html")).href);
+    await page.goto(studioURL);
     await page.waitForFunction(()=>StudioGpu.enabled);
     const result=await page.evaluate(async()=>{
       const wrap=body=>'<svg xmlns="http://www.w3.org/2000/svg" xmlns:nib="urn:nibelle:paint:2" data-nibelle-version="2" viewBox="0 0 240 80">'+body+'</svg>';

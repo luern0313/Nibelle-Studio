@@ -3,7 +3,7 @@ const {gpuAvailable}=require("./tests/gpu-view.cjs");
 const {test}=require("node:test");
 const assert=require("node:assert/strict");
 const {readFile}=require("node:fs/promises");
-const path=require("node:path"),{pathToFileURL}=require("node:url");
+const {studioURL}=require("./tests/studio-entry.cjs");
 const {chromium}=require("playwright"),{launchOptions}=require("./render_png.cjs");
 
 const art='<svg xmlns="http://www.w3.org/2000/svg" xmlns:nib="urn:nibelle:paint:2" data-nibelle-version="2" width="160" height="100">'+
@@ -65,7 +65,7 @@ for(const backend of ["gpu"]){
     try{
       const p=await browser.newPage({viewport:{width:1360,height:960},acceptDownloads:true});
       await p.addInitScript(mode=>localStorage.setItem("nibelle-renderer",mode),backend);
-      await p.goto(pathToFileURL(path.join(__dirname,"studio.html")).href);
+      await p.goto(studioURL);
       if(backend==="gpu"&&!await gpuAvailable(p)){
         const hw=await p.evaluate(async()=>{const a=await navigator.gpu?.requestAdapter();return a&&!a.info?.isFallbackAdapter&&!a.isFallbackAdapter});
         if(!hw){t.skip("没有硬件 WebGPU 适配器");return}
@@ -170,7 +170,7 @@ test("Alpha 引用预览与缩略图同步反映来源材质的开关",async()=>
   const browser=await chromium.launch(launchOptions());
   try{
     const page=await browser.newPage({viewport:{width:1200,height:800}});
-    await page.goto(pathToFileURL(path.join(__dirname,"studio.html")).href);
+    await page.goto(studioURL);
     const svg='<svg xmlns="http://www.w3.org/2000/svg" xmlns:nib="urn:nibelle:paint:2" data-nibelle-version="2" width="160" height="100">'+
       '<defs><nib:material id="dots" builtin="paper-dots@1"/></defs>'+
       '<nib:paintLayer id="source" x="0" y="0" width="160" height="100" fill="white" nib:material="#dots"/>'+

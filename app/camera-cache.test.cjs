@@ -1,5 +1,5 @@
 const {test}=require("node:test"),assert=require("node:assert/strict");
-const {chromium}=require("playwright"),path=require("node:path"),{pathToFileURL}=require("node:url");
+const {chromium}=require("playwright"),path=require("node:path"),{studioURL}=require("./tests/studio-entry.cjs");
 const {launchOptions}=require("./render_png.cjs");
 const geometry=path.join(__dirname,"tests/fixtures/layered-geometry.svg");
 test("settled GPU viewport matches a fresh composition across files",async()=>{
@@ -8,7 +8,7 @@ test("settled GPU viewport matches a fresh composition across files",async()=>{
     const page=await browser.newPage({viewport:{width:1100,height:750},deviceScaleFactor:1.25});
     const support=require("./tests/gpu-view.cjs");
     await support.installGPUReadback(page);
-    await page.goto(pathToFileURL(path.join(__dirname,"studio.html")).href);
+    await page.goto(studioURL);
     await support.trackGPUFrames(page);
     for(const file of [geometry,path.join(__dirname,"tests/fixtures/brush-swatch.svg")]){
       await page.locator("#file").setInputFiles(file);
@@ -29,7 +29,7 @@ test("moving detail replaces the transparent part of the overview on a physical 
   try{
     const page=await browser.newPage({viewport:{width:800,height:500},deviceScaleFactor:1.25});
 
-    await page.goto(pathToFileURL(path.join(__dirname,"studio.html")).href);
+    await page.goto(studioURL);
     await page.evaluate(()=>{
       const fixture=document.createElement("div");
       fixture.id="transparency-fixture";
@@ -66,7 +66,7 @@ test("a captured drag can pause and resume using mounted pixels until the final 
   try{
     const page=await browser.newPage({viewport:{width:1100,height:760},deviceScaleFactor:1.25});
 
-    await page.goto(pathToFileURL(path.join(__dirname,"studio.html")).href);
+    await page.goto(studioURL);
     await page.locator("#file").setInputFiles(geometry);
     await page.waitForFunction(name=>document.querySelector("#filename")?.textContent===name&&document.querySelector("#view").dataset.quality==="exact",path.basename(geometry));
     await page.locator("#zoom").click();

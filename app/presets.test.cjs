@@ -1,5 +1,5 @@
 const {test}=require("node:test"),assert=require("node:assert/strict");
-const path=require("node:path"),{pathToFileURL}=require("node:url"),{chromium}=require("playwright");
+const path=require("node:path"),{studioURL}=require("./tests/studio-entry.cjs"),{chromium}=require("playwright");
 const {launchOptions}=require("./render_png.cjs");
 
 test("brush resolution, typed geometry, inherited settings, raster output and import errors",async()=>{
@@ -7,7 +7,7 @@ test("brush resolution, typed geometry, inherited settings, raster output and im
   try{
     const page=await browser.newPage();
     await require("./tests/gpu-view.cjs").installGPUReadback(page);
-    await page.goto(pathToFileURL(path.join(__dirname,"studio.html")).href);
+    await page.goto(studioURL);
     await page.waitForFunction(()=>StudioGpu.enabled);
     const result=await page.evaluate(async()=>{
       const parse=(body,version="2")=>StudioGpu.open('<svg xmlns="http://www.w3.org/2000/svg" xmlns:nib="urn:nibelle:paint:2" data-nibelle-version="'+version+'" viewBox="0 0 70 30">'+body+'</svg>');

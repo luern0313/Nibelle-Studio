@@ -1,6 +1,6 @@
 "use strict";
 const test=require("node:test"),assert=require("node:assert/strict");
-const {pathToFileURL}=require("node:url"),path=require("node:path"),{createHash}=require("node:crypto");
+const {studioURL}=require("./tests/studio-entry.cjs"),path=require("node:path"),{createHash}=require("node:crypto");
 const {chromium}=require("playwright"),{launchOptions}=require("./cli/renderer.cjs");
 const {trackGPUFrames}=require("./tests/gpu-view.cjs");
 
@@ -10,7 +10,7 @@ test("调整图层在图层树中控制主画布、导航器和导出",async()=>
   try{
     const page=await browser.newPage({viewport:{width:1280,height:800}});
     const errors=[];page.on("pageerror",e=>errors.push(String(e)));
-    await page.goto(pathToFileURL(path.join(__dirname,"studio.html")).href);
+    await page.goto(studioURL);
     await trackGPUFrames(page);
     await page.locator("#file").setInputFiles(path.join(__dirname,"tests/fixtures/波纹玻璃.svg"));
     const row=page.locator('[data-layer-id="coast-tone"]'),group=page.locator('[data-layer-id="scenery"]');

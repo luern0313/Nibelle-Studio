@@ -2,7 +2,7 @@
 
 const test=require("node:test"),assert=require("node:assert/strict");
 const {mkdir,readFile,writeFile}=require("node:fs/promises");
-const path=require("node:path"),{pathToFileURL}=require("node:url");
+const path=require("node:path"),{studioURL}=require("./tests/studio-entry.cjs");
 const {chromium}=require("playwright"),{launchOptions}=require("./cli/renderer.cjs");
 const {gpuAvailable,expectCenter,installGPUReadback}=require("./tests/gpu-view.cjs");
 const {native,shaderWorkdir}=require("./tests/shader-study.cjs");
@@ -63,7 +63,7 @@ test("离线 Studio 画布工具的指针、图层、覆盖层和多标签联动
   try{
     const p=await browser.newPage({viewport:{width:1220,height:860},deviceScaleFactor:2,acceptDownloads:true});
     const errors=[];p.on("pageerror",e=>errors.push(e.message));
-    await p.goto(pathToFileURL(path.join(__dirname,"studio.html")).href);
+    await p.goto(studioURL);
     if(!await gpuAvailable(p)){t.skip("需要硬件 WebGPU");return;}
     await open(p,"first.svg");
     assert.equal(await p.locator("#panTool").getAttribute("aria-pressed"),"true");
@@ -181,7 +181,7 @@ test("选择工具按可见性准备虚线，工具切换不会补发旧点选",
   const browser=await chromium.launch(launchOptions());
   try{
     const p=await browser.newPage({viewport:{width:1220,height:860}});
-    await p.goto(pathToFileURL(path.join(__dirname,"studio.html")).href);
+    await p.goto(studioURL);
     assert.ok(await gpuAvailable(p));
     await p.evaluate(()=>{
       window.dashLoads=[];
@@ -222,7 +222,7 @@ test("虚线蒙版和直接点选沿用同一份分段，图层变化复用在�
   const browser=await chromium.launch(launchOptions());
   try{
     const p=await browser.newPage({viewport:{width:1220,height:860}});
-    await p.goto(pathToFileURL(path.join(__dirname,"studio.html")).href);
+    await p.goto(studioURL);
     assert.ok(await gpuAvailable(p));
     await p.evaluate(()=>{
       const fetch=StudioGpu.dashCenters;
@@ -275,7 +275,7 @@ test("共享蒙版在不同局部坐标之间切换时复用路径并保留层�
   const browser=await chromium.launch(launchOptions());
   try{
     const p=await browser.newPage();
-    await p.goto(pathToFileURL(path.join(__dirname,"studio.html")).href);
+    await p.goto(studioURL);
     assert.ok(await gpuAvailable(p));
     const {hits,rebuilt}=await p.evaluate(async()=>{
       const rects=Array.from({length:5000},(_,i)=>
@@ -311,7 +311,7 @@ test("画布镂空无需等待蒙版，点击只等待自己依赖的虚线批�
   const browser=await chromium.launch(launchOptions());
   try{
     const p=await browser.newPage({viewport:{width:1220,height:860}});
-    await p.goto(pathToFileURL(path.join(__dirname,"studio.html")).href);
+    await p.goto(studioURL);
     assert.ok(await gpuAvailable(p));
     await p.evaluate(()=>{
       window.dashBatches=[];
@@ -360,7 +360,7 @@ test("裁切边界的命中与 viewBox 原点无关，并保留色面尖端",asy
   try{
     const p=await browser.newPage();
     await installGPUReadback(p);
-    await p.goto(pathToFileURL(path.join(__dirname,"studio.html")).href);
+    await p.goto(studioURL);
     assert.ok(await gpuAvailable(p));
     const results=await p.evaluate(async()=>{
       const captures=[];
@@ -409,7 +409,7 @@ test("窗口 WebGPU 无 Worker 和 OffscreenCanvas 时，仍按实际墨迹点�
     const p=await browser.newPage({viewport:{width:1220,height:860},deviceScaleFactor:1});
     await p.addInitScript(()=>{delete window.Worker;delete window.OffscreenCanvas;});
     const errors=[];p.on("pageerror",e=>errors.push(e.message));
-    await p.goto(pathToFileURL(path.join(__dirname,"studio.html")).href);
+    await p.goto(studioURL);
     assert.ok(await gpuAvailable(p),await p.locator("#toast").textContent());
     assert.ok(await p.evaluate(()=>!globalThis.Worker&&!globalThis.OffscreenCanvas&&!StudioGpu.prefetchEnabled));
     await p.evaluate(()=>{
@@ -534,7 +534,7 @@ test("自定义材质可以在透明填色上产生像素，禁用后回到下�
   const browser=await chromium.launch(launchOptions());
   try{
     const p=await browser.newPage({viewport:{width:1220,height:860}});
-    await p.goto(pathToFileURL(path.join(__dirname,"studio.html")).href);
+    await p.goto(studioURL);
     assert.ok(await gpuAvailable(p),await p.locator("#toast").textContent());
     await openArtwork(p,art);await p.locator("#selectTool").click();
     const targets=[["material",50],["generator",130]];
