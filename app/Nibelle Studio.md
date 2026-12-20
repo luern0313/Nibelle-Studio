@@ -1,8 +1,8 @@
 # Nibelle Studio
 
-直接打开 [studio.html](studio.html) 即可离线使用。点「打开文件」多选或拖入本地 `.nibl` 和 `.svg` 文件，每份画稿会打开一个标签。
+可以[在线打开 Nibelle Studio](https://luern0313.github.io/Nibelle-Studio/)，也可以下载 [studio.html](studio.html) 离线使用。点「打开文件」多选或拖入本地 `.nibl` 和 `.svg` 文件，每份画稿会打开一个标签。在线版和离线版各自保存工作区。
 
-想先试用，可以在空白工作区点《虹彩》《朝颜》或《浮光》。列表先显示预览，点选后才加载这幅画稿。离线试用需保留 `studio.html` 旁的 [studio/examples/](studio/examples/) 目录。只下载 HTML 时，示例列表会隐藏，仍可打开自己的画稿。
+想先试用，可以在空白工作区点《Banner》《朝颜》或《浮光》。列表先显示预览，点选后才加载这幅画稿。离线试用需保留 `studio.html` 旁的 [studio/examples/](studio/examples/) 目录。只下载 HTML 时，示例列表会隐藏，仍可打开自己的画稿。
 
 创作和临摹由 AI 完成。新手指引中的 [GitHub Releases](https://github.com/luern0313/Nibelle-Studio/releases) 链接需要联网。安装 Skill 后，在 AI 助手里用 `$nibelle` 描述要画的内容，或附上参考图让 AI 临摹。用 Studio 打开生成的 `.nibl` 画稿。
 

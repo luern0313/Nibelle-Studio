@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/readme/nibelle-banner.webp" alt="MADE BY NIBELLE / 《虹彩》，朝颜花与银发少女从蓝紫色线稿过渡到完整设色" width="100%">
+<img src="docs/readme/nibelle-banner.webp" alt="Nibelle Banner，朝颜花与银发少女从蓝紫色线稿过渡到完整设色" width="100%">
 
 <h1>
   <img src="docs/readme/logo.png" alt="" width="96" height="96"><br>
@@ -13,6 +13,8 @@
 [![License MIT](https://img.shields.io/badge/License-MIT-26845B?style=flat-square)](LICENSE)
 
 <h4>为 AI 设计的矢量绘画引擎</h4>
+
+**[在线打开 Nibelle Studio](https://luern0313.github.io/Nibelle-Studio/)**　[离线版](app/studio.html)
 
 </div>
 
@@ -78,8 +80,9 @@ Shader（着色器）可以给画笔加纹理、给色面加材质、给图层�
 ## 快速开始
 
 > [!TIP]
-> 只看画稿可以跳过 CLI。在 [studio.html 文件页](app/studio.html) 点击「Download raw file」，用支持 WebGPU 且已开启硬件加速的浏览器打开下载的文件。
-> 想离线试用《虹彩》《朝颜》和《浮光》，可下载并解压仓库，打开其中的 `app/studio.html`。
+> 只看画稿可以跳过 CLI。用支持 WebGPU 且已开启硬件加速的浏览器[打开 Studio](https://luern0313.github.io/Nibelle-Studio/)，点选《Banner》《朝颜》或《浮光》，也可以拖入自己的画稿。
+>
+> 离线使用时，在 [studio.html 文件页](app/studio.html) 点击「Download raw file」。想同时保留示例，请下载并解压仓库，打开其中的 `app/studio.html`。
 
 ### 让 AI 从空白画布开始
 
