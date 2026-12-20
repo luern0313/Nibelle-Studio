@@ -8,7 +8,7 @@
     shrink:"M4 9h5V4 M15 4v5h5 M20 15h-5v5 M9 20v-5H4",
     info:"M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M12 11v5 M12 7.5v.2",
     warning:"M10.4 4a1.85 1.85 0 0 1 3.2 0l8.2 14.2a1.85 1.85 0 0 1-1.6 2.8H3.8a1.85 1.85 0 0 1-1.6-2.8Z M12 9v4 M12 16.7v.1",
-    external:"M6 18 18 6 M6 6h12v12",chevron:"M6 9l6 6 6-6",
+    external:"M6 18 18 6 M6 6h12v12",chevron:"M6 9l6 6 6-6",arrow:"M4 12h16m-7-7 7 7-7 7",
     restore:"M4 10a8 8 0 1 1 2 8 M4 4v6h6",folder:"M3 7V5h6l3 3h8v3 M2 10h20l-3 10H4Z",download:"M12 3v12m-4-4 4 4 4-4 M4 16v4h16v-4",
     file:"M6 2h8l5 5v15H6Z M14 2v6h5",sidebar:"M3 4h18v16H3Z M15 4v16",close:"M6 6l12 12M18 6 6 18",
     minus:"M5 12h14",plus:"M5 12h14M12 5v14",fit:"M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5",
@@ -20,6 +20,11 @@
   function glyph(name){
     return '<svg class="glyph" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[name]+'"/></svg>';
   }
+  const welcome=$("welcome"),welcomeError=$("welcomeError");
+  StudioExamples.mount({
+    open:file=>openFiles([{file,example:true}]),
+    report:text=>{welcomeError.textContent=text;}
+  });
   for(const i of document.querySelectorAll("[data-icon]"))i.outerHTML=glyph(i.dataset.icon);
   const about=createAboutDialog($);
   const stage=$("stage"),nav=$("nav"),tabList=$("documents");
@@ -28,7 +33,7 @@
   const referenceView=$("referenceView"),compareReference=$("compareReference");
   const compact=matchMedia("(max-width:760px)"),tabs=[];
   let activeTab=null,preview=null,openQueue=Promise.resolve(),tabId=0,exportSession=null;
-  let referenceTarget=null,reloadTarget=null,heldReference=null,maskView=null,sidebarRequested=!compact.matches;
+  let referenceTarget=null,reloadTarget=null,heldReference=null,maskView=null;
   let storageWarning=false,lastOpenedAt=0;
   const drawingExtensions=[".nibl",".svg"];
   const drawingTypes=[{description:"Nibelle / SVG 画稿",accept:{"image/svg+xml":drawingExtensions}}];
@@ -70,6 +75,10 @@
   };
   const sizeString=n=>n>=1048576?(n/1048576).toFixed(2)+" MB":(n/1024).toFixed(1)+" KB";
   function message(text){
+    if(!activeTab&&StudioGpu.enabled){
+      welcomeError.textContent=text;
+      return;
+    }
     $("toast").textContent=text;$("toast").hidden=false;clearTimeout(toastTimer);
     toastTimer=setTimeout(()=>$("toast").hidden=true,5500);
   }
@@ -82,8 +91,8 @@
     StudioWorkspace.save(changes).catch(storageError);
   }
   function tabRecord(tab){
-    const {id,openedAt,name,bytes,source,handle,reference}=tab;
-    return {id,openedAt,name,bytes,source,handle,reference:reference&&{name:reference.name,blob:reference.blob}};
+    const {id,openedAt,name,bytes,source,handle,example,reference}=tab;
+    return {id,openedAt,name,bytes,source,handle,example,reference:reference&&{name:reference.name,blob:reference.blob}};
   }
   function placeReference(){
     const {scene,camera:{zoom,panX,panY}}=activeTab;
@@ -357,17 +366,23 @@
   function updateReloadButton(){
     const button=$("reloadDrawing");
     button.disabled=!activeTab||activeTab.reloading;
-    button.title=activeTab&&!activeTab.handle?"重新选择当前画稿文件":"重新加载当前画稿";
+    button.title=activeTab?.example?"重新加载示例画稿":
+      activeTab&&!activeTab.handle?"重新选择当前画稿文件":"重新加载当前画稿";
   }
   function updateWorkspace(){
     const ready=Boolean(activeTab)&&StudioGpu.enabled;
-    $("emptyState").hidden=ready;
+    $("emptyState").hidden=Boolean(activeTab);
+    nav.inert=$("layerPanel").inert=!activeTab;
+    if(!activeTab){
+      $("emptyState").scrollTop=0;
+      $("toast").hidden=true;
+    }else if(ready)welcomeError.textContent="";
     $("paper").hidden=!ready;
-    for(const id of ["openReference","export","playDrawing","info","minus","plus","zoom","fit","grid","panTool","selectTool"])$(id).disabled=!ready;
+    for(const id of ["openReference","export","playDrawing","minus","plus","zoom","fit","grid","panTool","selectTool"])$(id).disabled=!ready;
     $("status").textContent=ready?"正在渲染…":"请打开文件";
     if(!ready)$("zoom").textContent="—";
     updateReloadButton();
-    sidebar(sidebarRequested);
+    thumbnail();
   }
   async function activateTab(tab){
     activationJob?.controller.abort();activationJob=null;
@@ -405,12 +420,17 @@
       stats(tab.scene,tab.bytes);
       syncInteraction();
       stage.setAttribute("role","tabpanel");
+      stage.tabIndex=0;
+      stage.setAttribute("aria-label","作品画布，拖动平移，滚轮缩放");
       stage.setAttribute("aria-labelledby",tab.button.id);
     }else{
+      for(const field of $("documentPanel").querySelectorAll("dd"))field.textContent="—";
       renderShaders(null);
       brushes.close();
       layers.close();mini.width=mini.height=1;
       stage.removeAttribute("role");
+      stage.removeAttribute("tabindex");
+      stage.removeAttribute("aria-label");
       stage.removeAttribute("aria-labelledby");
     }
     updateWorkspace();
@@ -433,7 +453,7 @@
     if(tab.reference?.url)URL.revokeObjectURL(tab.reference.url);
     saveWorkspace({removeId:tab.id,activeId:activeTab?.id??null});
     refreshTabs();
-    (activeTab?.button??$("open")).focus({preventScroll:true});
+    (activeTab?.button??$("welcomeOpen")).focus({preventScroll:true});
   }
   function releaseTabRendering(tab){
     if(activationJob?.tab===tab){activationJob.controller.abort();activationJob=null;}
@@ -444,10 +464,10 @@
     StudioGpu.release(tab.scene);
   }
   function addTab(scene,record,probe=null){
-    const {name,bytes,source,handle}=record,id=record.id??crypto.randomUUID();
+    const {name,bytes,source,handle,example}=record,id=record.id??crypto.randomUUID();
     const openedAt=record.openedAt??Math.max(Date.now(),lastOpenedAt+1);
     lastOpenedAt=Math.max(lastOpenedAt,openedAt);
-    const tab={id,openedAt,scene,name,bytes,source,handle,camera:{zoom:1,panX:0,panY:0,fitMode:true},
+    const tab={id,openedAt,scene,name,bytes,source,handle,example,camera:{zoom:1,panX:0,panY:0,fitMode:true},
       panelState:{},reference:null,referenceRevision:0,reloading:false,probe,probeState:probe&&LayerStack.forScene(scene).renderState(),probeJob:null};
     const element=document.createElement("div"),button=document.createElement("button"),close=document.createElement("button");
     element.className="document-tab";element.setAttribute("role","presentation");
@@ -486,24 +506,37 @@
     try{return {scene,record:{name:file.name,bytes:file.size,source,handle},probe:await makeProbe(scene)};}
     catch(error){StudioGpu.release(scene);throw error;}
   }
+  async function openEntry({file,handle,example}){
+    const selected=await handle;
+    const fileHandle=selected?.kind==="file"?selected:null;
+    const source=file??(fileHandle&&await fileHandle.getFile());
+    if(!source)throw Error("请选择画稿文件");
+    const drawing=await readDrawing(source,fileHandle);
+    drawing.record.example=example;
+    return drawing;
+  }
   function releaseProbe(probe){
     StudioGpu.releaseSurface(probe);
     probe.width=probe.height=1;
   }
+  function welcomeControls(busy){
+    if(busy&&StudioGpu.enabled)welcomeError.textContent="";
+    $("welcomeOpen").querySelector("span").textContent=busy?"正在打开…":"打开文件";
+    for(const button of document.querySelectorAll("#open,#welcome button"))button.disabled=busy||!StudioGpu.enabled;
+  }
   function openFiles(entries){
     if(!entries.length)return;
+    StudioExamples.cancelPending();
+    const trigger=welcome.contains(document.activeElement)?document.activeElement:null;
     openQueue=openQueue.then(async()=>{
-      if(!activeTab)$("status").textContent="正在打开…";
+      if(!activeTab)welcomeControls(true);
       const opened=[],failures=[];
       for(const entry of entries){
-        try{
-          const selected=await entry.handle;
-          const handle=selected?.kind==="file"?selected:null;
-          const file=entry.file??(handle&&await handle.getFile());
-          if(!file)throw Error("请选择画稿文件");
-          const drawing=await readDrawing(file,handle);
-          opened.push(drawing);
-        }catch(e){failures.push((entry.file?.name||entry.handle?.name||"文件")+"（"+StudioGpu.message(e)+"）")}
+        try{opened.push(await openEntry(entry))}
+        catch(e){
+          const name=entry.file?.name||entry.handle?.name||"文件";
+          failures.push(name+"（"+StudioGpu.message(e)+"）");
+        }
       }
       const added=opened.map(({scene,record,probe})=>addTab(scene,record,probe));
       if(added.length){
@@ -512,9 +545,13 @@
       }else if(!activeTab)$("status").textContent=StudioGpu.enabled?"请打开文件":"GPU 不可用";
       if(failures.length)message("打开失败，"+failures.join(" / "));
       else if(!storageWarning)$("toast").hidden=true;
-    }).catch(e=>message("打开失败，"+StudioGpu.message(e)));
+    }).catch(e=>message("打开失败，"+StudioGpu.message(e))).finally(()=>{
+      welcomeControls(false);
+      if(trigger&&document.activeElement===document.body)(activeTab?.button??trigger).focus();
+    });
   }
   async function pickDrawings(){
+    StudioExamples.cancelPending();
     if(typeof window.showOpenFilePicker!=="function"){$("file").click();return}
     try{
       const handles=await showOpenFilePicker({multiple:true,types:drawingTypes});
@@ -550,6 +587,10 @@
   function reloadCurrent(){
     const tab=activeTab;
     if(!tab||tab.reloading)return;
+    if(tab.example){
+      replaceDrawing(tab,()=>({file:new File([tab.source],tab.name),handle:null}));
+      return;
+    }
     if(!tab.handle&&typeof window.showOpenFilePicker!=="function"){
       reloadTarget=tab;$("reloadFile").click();return;
     }
@@ -574,7 +615,7 @@
     try{
       const {tabs:records,activeId}=await StudioWorkspace.load();
       const references=[];
-      let skipped=0;
+      const failures=[];
       for(const record of records){
         try{
           const tab=addTab(await StudioGpu.open(record.source,record.name),record);
@@ -582,19 +623,19 @@
             tab.reference=record.reference;
             references.push([tab,record.reference]);
           }
-        }catch{skipped++}
+        }catch(e){failures.push(record.name+"（"+StudioGpu.message(e)+"）")}
       }
       const preferred=tabs.find(tab=>tab.id===activeId)??tabs.at(-1);
       if(preferred&&!await selectTab(preferred))refreshTabs();
       for(const [tab,reference] of references)attachReference(tab,reference,false);
-      if(skipped)message("有 "+skipped+" 份画稿未能恢复");
+      if(failures.length)message("未能恢复，"+failures.join(" / "));
     }catch(e){storageError(e)}
   }
   $("file").onchange=e=>{
     openFiles(Array.from(e.target.files,file=>({file})));
     e.target.value="";
   };
-  $("open").onclick=pickDrawings;
+  $("open").onclick=$("welcomeOpen").onclick=pickDrawings;
   $("reloadDrawing").onclick=reloadCurrent;
   $("reloadFile").oncancel=()=>{reloadTarget=null};
   $("reloadFile").onchange=e=>{
@@ -704,9 +745,7 @@
     if(next===undefined)return;
     e.preventDefault();setSidebarWidth(next);
   };
-  function sidebar(on){
-    sidebarRequested=on;
-    const show=on&&Boolean(activeTab);
+  function sidebar(show){
     const wasHidden=aside.hidden;
     if(!show)finishSidebarResize();
     aside.hidden=!show;
@@ -830,6 +869,8 @@
   new ResizeObserver(thumbnail).observe(nav);
   window.addEventListener("resize",resize);
   function syncRendererControls(reason=""){
+    welcomeError.textContent=reason?"GPU 不可用，"+reason:"";
+    welcomeControls(false);
     $("export").disabled=!activeTab||!StudioGpu.enabled;
     $("playDrawing").disabled=$("panTool").disabled=$("selectTool").disabled=$("export").disabled;
     if(reason){
@@ -837,7 +878,7 @@
       canvasTools.cancel();canvasTools.render();
       $("motion").hidden=true;
       $("status").textContent="GPU 不可用";
-      message("GPU 不可用，"+reason);
+      if(activeTab)message("GPU 不可用，"+reason);
     }else about.ready(StudioGpu.adapterInfo);
   }
   async function refreshBackend(){
@@ -873,6 +914,7 @@
   }
   async function recoverRenderer(error){
     if(recovering)return;
+    StudioExamples.cancelPending();
     recovering=true;
     try{
       const lost=StudioGpu.lost;StudioGpu.disable();about.recovering();
@@ -889,6 +931,10 @@
     if(StudioGpu.enabled&&StudioGpu.lost)recoverRenderer(Error("GPU 设备已丢失"));
   }));
 
+  sidebar(!compact.matches);
   updateWorkspace();
-  openQueue=chooseRenderer("gpu",false).then(()=>StudioGpu.enabled&&restoreWorkspace());
+  openQueue=chooseRenderer("gpu",false).then(()=>StudioGpu.enabled&&restoreWorkspace()).finally(()=>{
+    $("restoring").hidden=true;
+    welcome.hidden=false;
+  });
 })();

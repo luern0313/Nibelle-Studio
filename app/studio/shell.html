@@ -21,14 +21,50 @@
 <main><section class="workspace">
 <div class="tabbar">
 <div id="documents" role="tablist" aria-label="打开的画稿"></div>
-<button id="info" class="icon" title="文档信息" aria-label="图层与文档信息" aria-expanded="false" disabled><i data-icon="sidebar"></i></button>
+<button id="info" class="icon" title="文档信息" aria-label="图层与文档信息" aria-expanded="false"><i data-icon="sidebar"></i></button>
 </div>
 <div class="canvasrow">
 <div id="canvasTools" role="group" aria-label="画布工具">
 <button id="panTool" type="button" data-tool="pan" title="拖动（H）" aria-label="拖动" aria-keyshortcuts="H" aria-pressed="true"><i data-icon="hand"></i></button>
 <button id="selectTool" type="button" data-tool="select" title="选择（V）" aria-label="选择" aria-keyshortcuts="V" aria-pressed="false"><i data-icon="pointer"></i></button>
 </div>
-<div id="stage" data-tool="pan" tabindex="0" aria-label="作品画布，拖动平移，滚轮缩放"><p id="emptyState">拖入 .nibl 或 .svg 文件</p><div id="paper" class="checked" hidden></div><div id="referenceView" hidden></div><div id="motion" hidden><div aria-hidden="true"></div><div><canvas id="view" aria-label="Nibelle 人物渲染"></canvas></div></div>
+<div id="stage" data-tool="pan">
+<div id="emptyState">
+  <p id="restoring" role="status">正在恢复工作区…</p>
+  <div id="welcome" hidden>
+    <div class="start">
+      <section class="guide" aria-labelledby="guideTitle">
+        <h2 id="guideTitle">如何用 AI 生成 .nibl 画稿？</h2>
+        <ol>
+          <li>从 <a href="https://github.com/luern0313/Nibelle-Studio/releases" target="_blank" rel="noopener noreferrer">GitHub Releases<i data-icon="external"></i></a> 下载 Nibelle Skill</li>
+          <li>在 AI 助手中安装 Skill</li>
+          <li>调用 <code>$nibelle</code> 绘画，或附图让 AI 临摹</li>
+          <li>用 Nibelle Studio 打开 <code>.nibl</code> 画稿</li>
+        </ol>
+      </section>
+      <div class="open-drawing">
+        <button id="welcomeOpen" type="button" class="primary"><i data-icon="folder"></i><span>打开文件</span></button>
+        <p>拖入 .nibl 或 .svg 文件</p>
+      </div>
+    </div>
+    <p id="welcomeError" role="alert"></p>
+    <section id="exampleGallery" aria-labelledby="examplesTitle">
+      <h2 id="examplesTitle">示例画稿</h2>
+      <div id="examples"></div>
+      <template id="exampleRow">
+        <button type="button" class="example">
+          <img alt="" draggable="false" loading="lazy">
+          <span class="example-info">
+            <strong></strong>
+            <small><span>原图作者 <b class="example-author"></b></span><span>模型 <b class="example-model"></b></span></small>
+          </span>
+          <i data-icon="arrow"></i>
+        </button>
+      </template>
+    </section>
+  </div>
+</div>
+<div id="paper" class="checked" hidden></div><div id="referenceView" hidden></div><div id="motion" hidden><div aria-hidden="true"></div><div><canvas id="view" aria-label="Nibelle 人物渲染"></canvas></div></div>
 <svg id="selectionOverlay" aria-hidden="true"></svg>
 <div id="toast" role="status" hidden></div><div id="drop" hidden>松开以打开文件</div></div></div>
 <div class="tools"><div class="status"><b></b><span id="status" role="status">请打开文件</span></div>
@@ -109,4 +145,4 @@
 </dialog>
 <script>/*__PLAYBACK__*/</script>
 <script id="rendererSource">/*__RENDERER__*/</script><script>/*__CAMERA__*/</script><script>/*__LAYER_MODEL__*/</script><script>/*__LAYER_STACK__*/</script><script type="application/octet-stream" id="gpuWasm">__GPU_WASM__</script><script type="text/plain" id="gpuWorkerSource">/*__GPU_BINDINGS__*/
-/*__GPU_WORKER__*/</script><script>/*__GPU_STUDIO__*/</script><script>/*__LAYER_THUMBNAILS__*/</script><script>/*__PANEL_SCRIPT__*/</script><script>/*__BRUSH_PANEL__*/</script><script>/*__LAYERS__*/</script><script>/*__CANVAS_TOOLS__*/</script><script>/*__WORKSPACE__*/</script><script>/*__ABOUT__*/</script><script>/*__APP__*/</script></body></html>
+/*__GPU_WORKER__*/</script><script>/*__GPU_STUDIO__*/</script><script>/*__LAYER_THUMBNAILS__*/</script><script>/*__PANEL_SCRIPT__*/</script><script>/*__BRUSH_PANEL__*/</script><script>/*__LAYERS__*/</script><script>/*__CANVAS_TOOLS__*/</script><script>/*__WORKSPACE__*/</script><script>/*__ABOUT__*/</script><script>/*__EXAMPLES__*/</script><script>/*__APP__*/</script></body></html>

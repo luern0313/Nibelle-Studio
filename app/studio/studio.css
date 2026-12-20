@@ -87,8 +87,68 @@ dialog{width:min(350px,90vw);border:1px solid var(--edge);border-radius:14px;pad
 .document-tab .close-tab{width:26px;height:26px;padding:0;margin-right:4px;flex:none;color:var(--sub);font-size:17px}
 .document-tab:hover{background:#eeeee8}
 .document-tab:hover .close-tab{color:var(--ink)}
-#emptyState{position:absolute;inset:0;display:grid;place-items:center;color:var(--sub);font-size:14px;pointer-events:none}
-#stage:has(#emptyState:not([hidden])){cursor:default}
+#nav[inert] #focusbox{display:none}
+#layerPanel[inert] .lp-tools{opacity:.45}
+#stage:has(#emptyState:not([hidden])){
+  cursor:default;user-select:text;
+  background:radial-gradient(ellipse at center,#fcfcf9 16%,transparent 85%),
+    radial-gradient(#d4d6ce .8px,transparent 1px) 0 0 / 16px 16px #f5f5ef;
+}
+#emptyState{
+  position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;overflow:auto;
+  padding:18px 20px;text-align:center;color:var(--sub);
+}
+#restoring,#welcome{margin:auto 0;flex:none}
+#welcome{width:min(100%,620px)}
+.start{display:grid;grid-template-columns:1fr 34%;align-items:center;font-size:15px}
+.guide{text-align:left;color:var(--ink);padding-left:12px}
+.guide h2{font-size:20px;line-height:1.4}
+.guide ol{margin:16px 0 0;padding-left:20px}
+.start li{padding-left:7px}
+.start li+li{margin-top:12px}
+.start li::marker{font-weight:600;color:var(--accent)}
+.start a{display:inline-flex;align-items:center;gap:2px;color:var(--accent);text-underline-offset:3px}
+.start a:hover{color:var(--ink)}
+.start a .glyph{width:14px;height:14px}
+.start code{font:600 1em Consolas,monospace}
+.open-drawing{border-left:1px solid var(--edge);padding:16px 0 16px 24px}
+#welcomeOpen{height:44px;padding:0 28px;gap:10px;font-size:15px}
+#welcomeOpen .glyph{width:19px;height:19px}
+.open-drawing p{margin-top:10px;font-size:13px}
+#welcomeError:not(:empty){
+  margin:12px auto 0;max-width:36em;max-height:6em;overflow:auto;overflow-wrap:anywhere;
+  color:var(--warning);font-size:13px;
+}
+#exampleGallery:has(#examples:empty){display:none}
+#examplesTitle{display:flex;align-items:center;gap:12px;margin:28px 12px 8px;font-size:13px;font-weight:500}
+#examplesTitle::after{content:"";height:1px;background:var(--edge);flex:1}
+#examples{display:grid;grid-template-columns:minmax(0,1fr);gap:2px}
+.example{gap:16px;padding:8px 12px;border:0;background:transparent;color:var(--ink);text-align:left}
+.example img{flex:none;width:126px;aspect-ratio:2.5;object-fit:cover;object-position:center 39%;background:#f1f1ec;border-radius:5px}
+.example-info{display:grid;gap:3px;overflow-wrap:anywhere}
+.example-info strong{font-size:15px;font-weight:600}
+.example[aria-busy=true]{cursor:progress}
+.example[aria-busy=true] strong::after{content:" 加载中…";font-size:12px;font-weight:400;color:var(--sub)}
+.example-info small{display:flex;flex-wrap:wrap;gap:1px 16px;font-size:12px;color:var(--sub);font-weight:400}
+.example-info b{font-weight:500;color:#50554f}
+.example .glyph{margin-left:auto;color:var(--sub)}
+.example:enabled:hover,.example:focus-visible{background:#eeefe9}
+.example:enabled:hover .glyph,.example:focus-visible .glyph{color:var(--accent)}
+@container (max-width:620px){
+  .start{grid-template-columns:1fr;gap:14px}
+  .guide{justify-self:center;padding:0}
+  .guide ol{margin-top:12px}
+  .start li+li{margin-top:8px}
+  .open-drawing{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px 12px;border:0;padding:0}
+  .open-drawing p{margin:0}
+  #examplesTitle{margin-top:18px}
+}
+@container (max-width:470px){
+  .example{padding:7px 0;gap:10px}
+  .example img{width:29%}
+  .example-info small{display:grid}
+}
+#toast{overflow-wrap:anywhere;max-height:50%;overflow:auto}
 .workspace{container-type:inline-size}
 .tools{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
 .tools .zoombar{position:static;transform:none}

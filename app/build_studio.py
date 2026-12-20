@@ -42,9 +42,18 @@ def build():
         "PLAYBACK": (PLAYBACK, ("timeline.js", "camera.js", "player.js", "view.js")),
     }.items():
         page = page.replace("/*__" + marker + "__*/", "\n".join((folder / f).read_text(encoding="utf-8") for f in files))
-    for label, path in [("STYLE",UI/"studio.css"),("ABOUT",UI/"about.js"),
-                        ("LAYER_MODEL",UI/"layer-model.js"),("LAYER_STACK",UI/"layer-stack.js"),("LAYER_THUMBNAILS",UI/"layer-thumbnails.js"),("LAYERS",UI/"layers.js"),("WORKSPACE",UI/"workspace-storage.js"),("APP",UI/"app.js")]:
-        page=page.replace("/*__"+label+"__*/",path.read_text(encoding="utf-8"))
+    for marker, filename in {
+        "STYLE": "studio.css",
+        "ABOUT": "about.js",
+        "LAYER_MODEL": "layer-model.js",
+        "LAYER_STACK": "layer-stack.js",
+        "LAYER_THUMBNAILS": "layer-thumbnails.js",
+        "LAYERS": "layers.js",
+        "WORKSPACE": "workspace-storage.js",
+        "EXAMPLES": "examples.js",
+        "APP": "app.js",
+    }.items():
+        page = page.replace("/*__" + marker + "__*/", (UI / filename).read_text(encoding="utf-8"))
     output=ROOT/"studio.html"
     with NamedTemporaryFile("w", dir=ROOT, encoding="utf-8", delete=False) as stream:
         staged=Path(stream.name)

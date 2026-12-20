@@ -88,8 +88,68 @@ dialog{width:min(350px,90vw);border:1px solid var(--edge);border-radius:14px;pad
 .document-tab .close-tab{width:26px;height:26px;padding:0;margin-right:4px;flex:none;color:var(--sub);font-size:17px}
 .document-tab:hover{background:#eeeee8}
 .document-tab:hover .close-tab{color:var(--ink)}
-#emptyState{position:absolute;inset:0;display:grid;place-items:center;color:var(--sub);font-size:14px;pointer-events:none}
-#stage:has(#emptyState:not([hidden])){cursor:default}
+#nav[inert] #focusbox{display:none}
+#layerPanel[inert] .lp-tools{opacity:.45}
+#stage:has(#emptyState:not([hidden])){
+  cursor:default;user-select:text;
+  background:radial-gradient(ellipse at center,#fcfcf9 16%,transparent 85%),
+    radial-gradient(#d4d6ce .8px,transparent 1px) 0 0 / 16px 16px #f5f5ef;
+}
+#emptyState{
+  position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;overflow:auto;
+  padding:18px 20px;text-align:center;color:var(--sub);
+}
+#restoring,#welcome{margin:auto 0;flex:none}
+#welcome{width:min(100%,620px)}
+.start{display:grid;grid-template-columns:1fr 34%;align-items:center;font-size:15px}
+.guide{text-align:left;color:var(--ink);padding-left:12px}
+.guide h2{font-size:20px;line-height:1.4}
+.guide ol{margin:16px 0 0;padding-left:20px}
+.start li{padding-left:7px}
+.start li+li{margin-top:12px}
+.start li::marker{font-weight:600;color:var(--accent)}
+.start a{display:inline-flex;align-items:center;gap:2px;color:var(--accent);text-underline-offset:3px}
+.start a:hover{color:var(--ink)}
+.start a .glyph{width:14px;height:14px}
+.start code{font:600 1em Consolas,monospace}
+.open-drawing{border-left:1px solid var(--edge);padding:16px 0 16px 24px}
+#welcomeOpen{height:44px;padding:0 28px;gap:10px;font-size:15px}
+#welcomeOpen .glyph{width:19px;height:19px}
+.open-drawing p{margin-top:10px;font-size:13px}
+#welcomeError:not(:empty){
+  margin:12px auto 0;max-width:36em;max-height:6em;overflow:auto;overflow-wrap:anywhere;
+  color:var(--warning);font-size:13px;
+}
+#exampleGallery:has(#examples:empty){display:none}
+#examplesTitle{display:flex;align-items:center;gap:12px;margin:28px 12px 8px;font-size:13px;font-weight:500}
+#examplesTitle::after{content:"";height:1px;background:var(--edge);flex:1}
+#examples{display:grid;grid-template-columns:minmax(0,1fr);gap:2px}
+.example{gap:16px;padding:8px 12px;border:0;background:transparent;color:var(--ink);text-align:left}
+.example img{flex:none;width:126px;aspect-ratio:2.5;object-fit:cover;object-position:center 39%;background:#f1f1ec;border-radius:5px}
+.example-info{display:grid;gap:3px;overflow-wrap:anywhere}
+.example-info strong{font-size:15px;font-weight:600}
+.example[aria-busy=true]{cursor:progress}
+.example[aria-busy=true] strong::after{content:" 加载中…";font-size:12px;font-weight:400;color:var(--sub)}
+.example-info small{display:flex;flex-wrap:wrap;gap:1px 16px;font-size:12px;color:var(--sub);font-weight:400}
+.example-info b{font-weight:500;color:#50554f}
+.example .glyph{margin-left:auto;color:var(--sub)}
+.example:enabled:hover,.example:focus-visible{background:#eeefe9}
+.example:enabled:hover .glyph,.example:focus-visible .glyph{color:var(--accent)}
+@container (max-width:620px){
+  .start{grid-template-columns:1fr;gap:14px}
+  .guide{justify-self:center;padding:0}
+  .guide ol{margin-top:12px}
+  .start li+li{margin-top:8px}
+  .open-drawing{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px 12px;border:0;padding:0}
+  .open-drawing p{margin:0}
+  #examplesTitle{margin-top:18px}
+}
+@container (max-width:470px){
+  .example{padding:7px 0;gap:10px}
+  .example img{width:29%}
+  .example-info small{display:grid}
+}
+#toast{overflow-wrap:anywhere;max-height:50%;overflow:auto}
 .workspace{container-type:inline-size}
 .tools{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
 .tools .zoombar{position:static;transform:none}
@@ -551,14 +611,50 @@ body.lp-resizing-y,body.lp-resizing-y *{cursor:row-resize!important;user-select:
 <main><section class="workspace">
 <div class="tabbar">
 <div id="documents" role="tablist" aria-label="打开的画稿"></div>
-<button id="info" class="icon" title="文档信息" aria-label="图层与文档信息" aria-expanded="false" disabled><i data-icon="sidebar"></i></button>
+<button id="info" class="icon" title="文档信息" aria-label="图层与文档信息" aria-expanded="false"><i data-icon="sidebar"></i></button>
 </div>
 <div class="canvasrow">
 <div id="canvasTools" role="group" aria-label="画布工具">
 <button id="panTool" type="button" data-tool="pan" title="拖动（H）" aria-label="拖动" aria-keyshortcuts="H" aria-pressed="true"><i data-icon="hand"></i></button>
 <button id="selectTool" type="button" data-tool="select" title="选择（V）" aria-label="选择" aria-keyshortcuts="V" aria-pressed="false"><i data-icon="pointer"></i></button>
 </div>
-<div id="stage" data-tool="pan" tabindex="0" aria-label="作品画布，拖动平移，滚轮缩放"><p id="emptyState">拖入 .nibl 或 .svg 文件</p><div id="paper" class="checked" hidden></div><div id="referenceView" hidden></div><div id="motion" hidden><div aria-hidden="true"></div><div><canvas id="view" aria-label="Nibelle 人物渲染"></canvas></div></div>
+<div id="stage" data-tool="pan">
+<div id="emptyState">
+  <p id="restoring" role="status">正在恢复工作区…</p>
+  <div id="welcome" hidden>
+    <div class="start">
+      <section class="guide" aria-labelledby="guideTitle">
+        <h2 id="guideTitle">如何用 AI 生成 .nibl 画稿？</h2>
+        <ol>
+          <li>从 <a href="https://github.com/luern0313/Nibelle-Studio/releases" target="_blank" rel="noopener noreferrer">GitHub Releases<i data-icon="external"></i></a> 下载 Nibelle Skill</li>
+          <li>在 AI 助手中安装 Skill</li>
+          <li>调用 <code>$nibelle</code> 绘画，或附图让 AI 临摹</li>
+          <li>用 Nibelle Studio 打开 <code>.nibl</code> 画稿</li>
+        </ol>
+      </section>
+      <div class="open-drawing">
+        <button id="welcomeOpen" type="button" class="primary"><i data-icon="folder"></i><span>打开文件</span></button>
+        <p>拖入 .nibl 或 .svg 文件</p>
+      </div>
+    </div>
+    <p id="welcomeError" role="alert"></p>
+    <section id="exampleGallery" aria-labelledby="examplesTitle">
+      <h2 id="examplesTitle">示例画稿</h2>
+      <div id="examples"></div>
+      <template id="exampleRow">
+        <button type="button" class="example">
+          <img alt="" draggable="false" loading="lazy">
+          <span class="example-info">
+            <strong></strong>
+            <small><span>原图作者 <b class="example-author"></b></span><span>模型 <b class="example-model"></b></span></small>
+          </span>
+          <i data-icon="arrow"></i>
+        </button>
+      </template>
+    </section>
+  </div>
+</div>
+<div id="paper" class="checked" hidden></div><div id="referenceView" hidden></div><div id="motion" hidden><div aria-hidden="true"></div><div><canvas id="view" aria-label="Nibelle 人物渲染"></canvas></div></div>
 <svg id="selectionOverlay" aria-hidden="true"></svg>
 <div id="toast" role="status" hidden></div><div id="drop" hidden>松开以打开文件</div></div></div>
 <div class="tools"><div class="status"><b></b><span id="status" role="status">请打开文件</span></div>
@@ -6354,7 +6450,8 @@ class LayerPanel extends LayerTree {
     super.close();
     cancelAnimationFrame(this.ctxFrame);this.ctxFrame=0;
     this.app.doc=null;this.keep=null;this.searchFolds.clear();
-    this.soloBar.hidden=this.context.hidden=true;
+    this.findBar.hidden=this.soloBar.hidden=this.context.hidden=true;
+    for(const button of this.tools.el.querySelectorAll("[aria-pressed=true]"))button.setAttribute("aria-pressed","false");
     this.tools.el.querySelector(".lp-roles").replaceChildren();
     this.tools.el.querySelector(".lp-solo").disabled=this.tools.el.querySelector('[data-act="reset"]').disabled=true;
   }
@@ -7833,6 +7930,90 @@ function createAboutDialog($) {
   };
 }
 </script><script>"use strict";
+
+const StudioExamples = (() => {
+  const folder = "studio/examples/";
+  const catalog = [
+    {title: "虹彩"},
+    {title: "朝颜", author: "Nayu_dada", model: "anima"},
+    {title: "浮光", author: "晓湮Daybreak_Dawn", model: "krea2"},
+  ];
+  const loadTimeoutMs = 30000;
+  let pending = null;
+
+  function mount(actions) {
+    const list = document.getElementById("examples");
+    const row = document.getElementById("exampleRow").content.firstElementChild;
+    for (const {title, author, model} of catalog) {
+      const button = row.cloneNode(true);
+      button.querySelector("strong").textContent = title;
+      const credit = button.querySelector("small");
+      if (author) {
+        credit.querySelector(".example-author").textContent = author;
+        credit.querySelector(".example-model").textContent = model;
+      } else credit.remove();
+
+      const preview = button.querySelector("img");
+      preview.onerror = () => {
+        // A standalone download of studio.html has no example directory.
+        if (location.protocol === "file:") button.remove();
+        else preview.hidden = true;
+      };
+      preview.src = folder + title + ".png";
+      button.onclick = () => select(title, button, actions);
+      list.append(button);
+    }
+  }
+
+  function drawingFile(title, data) {
+    if (!data) throw Error("示例画稿数据为空");
+    const bytes = Uint8Array.fromBase64
+      ? Uint8Array.fromBase64(data)
+      : Uint8Array.from(atob(data), c => c.charCodeAt(0));
+    return new File([bytes], title + ".nibl");
+  }
+
+  function cancelPending() {
+    if (!pending) return;
+    const {button, script, timer} = pending;
+    pending = null;
+    clearTimeout(timer);
+    // Removing a script need not stop its download. Detach both callbacks
+    // so a late response cannot open a tab or overwrite a newer error.
+    script.onload = script.onerror = null;
+    script.remove();
+    button.removeAttribute("aria-busy");
+  }
+
+  function select(title, button, {open, report}) {
+    if (pending?.button === button) return;
+    cancelPending();
+    report("");
+    button.setAttribute("aria-busy", "true");
+
+    // Classic scripts work on file: URLs. Each carries its own drawing.
+    const script = document.createElement("script");
+    script.src = folder + title + ".js";
+    function fail(reason) {
+      cancelPending();
+      report("打开失败，" + title + "（" + reason + "）");
+    }
+    script.onload = () => {
+      let file;
+      try { file = drawingFile(title, script.nibl); }
+      catch (error) { fail(error.message); return; }
+      cancelPending();
+      open(file);
+    };
+    script.onerror = () => fail("未能加载示例画稿，请检查示例文件");
+    const timer = setTimeout(() => fail("加载超时，请重试"), loadTimeoutMs);
+    pending = {button, script, timer};
+    document.head.append(script);
+  }
+
+  return {mount, cancelPending};
+})();
+</script><script>"use strict";
 (() => {
   const $=id=>document.getElementById(id);
   const icons={
@@ -7842,7 +8023,7 @@ function createAboutDialog($) {
     shrink:"M4 9h5V4 M15 4v5h5 M20 15h-5v5 M9 20v-5H4",
     info:"M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M12 11v5 M12 7.5v.2",
     warning:"M10.4 4a1.85 1.85 0 0 1 3.2 0l8.2 14.2a1.85 1.85 0 0 1-1.6 2.8H3.8a1.85 1.85 0 0 1-1.6-2.8Z M12 9v4 M12 16.7v.1",
-    external:"M6 18 18 6 M6 6h12v12",chevron:"M6 9l6 6 6-6",
+    external:"M6 18 18 6 M6 6h12v12",chevron:"M6 9l6 6 6-6",arrow:"M4 12h16m-7-7 7 7-7 7",
     restore:"M4 10a8 8 0 1 1 2 8 M4 4v6h6",folder:"M3 7V5h6l3 3h8v3 M2 10h20l-3 10H4Z",download:"M12 3v12m-4-4 4 4 4-4 M4 16v4h16v-4",
     file:"M6 2h8l5 5v15H6Z M14 2v6h5",sidebar:"M3 4h18v16H3Z M15 4v16",close:"M6 6l12 12M18 6 6 18",
     minus:"M5 12h14",plus:"M5 12h14M12 5v14",fit:"M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5",
@@ -7854,6 +8035,11 @@ function createAboutDialog($) {
   function glyph(name){
     return '<svg class="glyph" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[name]+'"/></svg>';
   }
+  const welcome=$("welcome"),welcomeError=$("welcomeError");
+  StudioExamples.mount({
+    open:file=>openFiles([{file,example:true}]),
+    report:text=>{welcomeError.textContent=text;}
+  });
   for(const i of document.querySelectorAll("[data-icon]"))i.outerHTML=glyph(i.dataset.icon);
   const about=createAboutDialog($);
   const stage=$("stage"),nav=$("nav"),tabList=$("documents");
@@ -7862,7 +8048,7 @@ function createAboutDialog($) {
   const referenceView=$("referenceView"),compareReference=$("compareReference");
   const compact=matchMedia("(max-width:760px)"),tabs=[];
   let activeTab=null,preview=null,openQueue=Promise.resolve(),tabId=0,exportSession=null;
-  let referenceTarget=null,reloadTarget=null,heldReference=null,maskView=null,sidebarRequested=!compact.matches;
+  let referenceTarget=null,reloadTarget=null,heldReference=null,maskView=null;
   let storageWarning=false,lastOpenedAt=0;
   const drawingExtensions=[".nibl",".svg"];
   const drawingTypes=[{description:"Nibelle / SVG 画稿",accept:{"image/svg+xml":drawingExtensions}}];
@@ -7904,6 +8090,10 @@ function createAboutDialog($) {
   };
   const sizeString=n=>n>=1048576?(n/1048576).toFixed(2)+" MB":(n/1024).toFixed(1)+" KB";
   function message(text){
+    if(!activeTab&&StudioGpu.enabled){
+      welcomeError.textContent=text;
+      return;
+    }
     $("toast").textContent=text;$("toast").hidden=false;clearTimeout(toastTimer);
     toastTimer=setTimeout(()=>$("toast").hidden=true,5500);
   }
@@ -7916,8 +8106,8 @@ function createAboutDialog($) {
     StudioWorkspace.save(changes).catch(storageError);
   }
   function tabRecord(tab){
-    const {id,openedAt,name,bytes,source,handle,reference}=tab;
-    return {id,openedAt,name,bytes,source,handle,reference:reference&&{name:reference.name,blob:reference.blob}};
+    const {id,openedAt,name,bytes,source,handle,example,reference}=tab;
+    return {id,openedAt,name,bytes,source,handle,example,reference:reference&&{name:reference.name,blob:reference.blob}};
   }
   function placeReference(){
     const {scene,camera:{zoom,panX,panY}}=activeTab;
@@ -8191,17 +8381,23 @@ function createAboutDialog($) {
   function updateReloadButton(){
     const button=$("reloadDrawing");
     button.disabled=!activeTab||activeTab.reloading;
-    button.title=activeTab&&!activeTab.handle?"重新选择当前画稿文件":"重新加载当前画稿";
+    button.title=activeTab?.example?"重新加载示例画稿":
+      activeTab&&!activeTab.handle?"重新选择当前画稿文件":"重新加载当前画稿";
   }
   function updateWorkspace(){
     const ready=Boolean(activeTab)&&StudioGpu.enabled;
-    $("emptyState").hidden=ready;
+    $("emptyState").hidden=Boolean(activeTab);
+    nav.inert=$("layerPanel").inert=!activeTab;
+    if(!activeTab){
+      $("emptyState").scrollTop=0;
+      $("toast").hidden=true;
+    }else if(ready)welcomeError.textContent="";
     $("paper").hidden=!ready;
-    for(const id of ["openReference","export","playDrawing","info","minus","plus","zoom","fit","grid","panTool","selectTool"])$(id).disabled=!ready;
+    for(const id of ["openReference","export","playDrawing","minus","plus","zoom","fit","grid","panTool","selectTool"])$(id).disabled=!ready;
     $("status").textContent=ready?"正在渲染…":"请打开文件";
     if(!ready)$("zoom").textContent="—";
     updateReloadButton();
-    sidebar(sidebarRequested);
+    thumbnail();
   }
   async function activateTab(tab){
     activationJob?.controller.abort();activationJob=null;
@@ -8239,12 +8435,17 @@ function createAboutDialog($) {
       stats(tab.scene,tab.bytes);
       syncInteraction();
       stage.setAttribute("role","tabpanel");
+      stage.tabIndex=0;
+      stage.setAttribute("aria-label","作品画布，拖动平移，滚轮缩放");
       stage.setAttribute("aria-labelledby",tab.button.id);
     }else{
+      for(const field of $("documentPanel").querySelectorAll("dd"))field.textContent="—";
       renderShaders(null);
       brushes.close();
       layers.close();mini.width=mini.height=1;
       stage.removeAttribute("role");
+      stage.removeAttribute("tabindex");
+      stage.removeAttribute("aria-label");
       stage.removeAttribute("aria-labelledby");
     }
     updateWorkspace();
@@ -8267,7 +8468,7 @@ function createAboutDialog($) {
     if(tab.reference?.url)URL.revokeObjectURL(tab.reference.url);
     saveWorkspace({removeId:tab.id,activeId:activeTab?.id??null});
     refreshTabs();
-    (activeTab?.button??$("open")).focus({preventScroll:true});
+    (activeTab?.button??$("welcomeOpen")).focus({preventScroll:true});
   }
   function releaseTabRendering(tab){
     if(activationJob?.tab===tab){activationJob.controller.abort();activationJob=null;}
@@ -8278,10 +8479,10 @@ function createAboutDialog($) {
     StudioGpu.release(tab.scene);
   }
   function addTab(scene,record,probe=null){
-    const {name,bytes,source,handle}=record,id=record.id??crypto.randomUUID();
+    const {name,bytes,source,handle,example}=record,id=record.id??crypto.randomUUID();
     const openedAt=record.openedAt??Math.max(Date.now(),lastOpenedAt+1);
     lastOpenedAt=Math.max(lastOpenedAt,openedAt);
-    const tab={id,openedAt,scene,name,bytes,source,handle,camera:{zoom:1,panX:0,panY:0,fitMode:true},
+    const tab={id,openedAt,scene,name,bytes,source,handle,example,camera:{zoom:1,panX:0,panY:0,fitMode:true},
       panelState:{},reference:null,referenceRevision:0,reloading:false,probe,probeState:probe&&LayerStack.forScene(scene).renderState(),probeJob:null};
     const element=document.createElement("div"),button=document.createElement("button"),close=document.createElement("button");
     element.className="document-tab";element.setAttribute("role","presentation");
@@ -8320,24 +8521,37 @@ function createAboutDialog($) {
     try{return {scene,record:{name:file.name,bytes:file.size,source,handle},probe:await makeProbe(scene)};}
     catch(error){StudioGpu.release(scene);throw error;}
   }
+  async function openEntry({file,handle,example}){
+    const selected=await handle;
+    const fileHandle=selected?.kind==="file"?selected:null;
+    const source=file??(fileHandle&&await fileHandle.getFile());
+    if(!source)throw Error("请选择画稿文件");
+    const drawing=await readDrawing(source,fileHandle);
+    drawing.record.example=example;
+    return drawing;
+  }
   function releaseProbe(probe){
     StudioGpu.releaseSurface(probe);
     probe.width=probe.height=1;
   }
+  function welcomeControls(busy){
+    if(busy&&StudioGpu.enabled)welcomeError.textContent="";
+    $("welcomeOpen").querySelector("span").textContent=busy?"正在打开…":"打开文件";
+    for(const button of document.querySelectorAll("#open,#welcome button"))button.disabled=busy||!StudioGpu.enabled;
+  }
   function openFiles(entries){
     if(!entries.length)return;
+    StudioExamples.cancelPending();
+    const trigger=welcome.contains(document.activeElement)?document.activeElement:null;
     openQueue=openQueue.then(async()=>{
-      if(!activeTab)$("status").textContent="正在打开…";
+      if(!activeTab)welcomeControls(true);
       const opened=[],failures=[];
       for(const entry of entries){
-        try{
-          const selected=await entry.handle;
-          const handle=selected?.kind==="file"?selected:null;
-          const file=entry.file??(handle&&await handle.getFile());
-          if(!file)throw Error("请选择画稿文件");
-          const drawing=await readDrawing(file,handle);
-          opened.push(drawing);
-        }catch(e){failures.push((entry.file?.name||entry.handle?.name||"文件")+"（"+StudioGpu.message(e)+"）")}
+        try{opened.push(await openEntry(entry))}
+        catch(e){
+          const name=entry.file?.name||entry.handle?.name||"文件";
+          failures.push(name+"（"+StudioGpu.message(e)+"）");
+        }
       }
       const added=opened.map(({scene,record,probe})=>addTab(scene,record,probe));
       if(added.length){
@@ -8346,9 +8560,13 @@ function createAboutDialog($) {
       }else if(!activeTab)$("status").textContent=StudioGpu.enabled?"请打开文件":"GPU 不可用";
       if(failures.length)message("打开失败，"+failures.join(" / "));
       else if(!storageWarning)$("toast").hidden=true;
-    }).catch(e=>message("打开失败，"+StudioGpu.message(e)));
+    }).catch(e=>message("打开失败，"+StudioGpu.message(e))).finally(()=>{
+      welcomeControls(false);
+      if(trigger&&document.activeElement===document.body)(activeTab?.button??trigger).focus();
+    });
   }
   async function pickDrawings(){
+    StudioExamples.cancelPending();
     if(typeof window.showOpenFilePicker!=="function"){$("file").click();return}
     try{
       const handles=await showOpenFilePicker({multiple:true,types:drawingTypes});
@@ -8384,6 +8602,10 @@ function createAboutDialog($) {
   function reloadCurrent(){
     const tab=activeTab;
     if(!tab||tab.reloading)return;
+    if(tab.example){
+      replaceDrawing(tab,()=>({file:new File([tab.source],tab.name),handle:null}));
+      return;
+    }
     if(!tab.handle&&typeof window.showOpenFilePicker!=="function"){
       reloadTarget=tab;$("reloadFile").click();return;
     }
@@ -8408,7 +8630,7 @@ function createAboutDialog($) {
     try{
       const {tabs:records,activeId}=await StudioWorkspace.load();
       const references=[];
-      let skipped=0;
+      const failures=[];
       for(const record of records){
         try{
           const tab=addTab(await StudioGpu.open(record.source,record.name),record);
@@ -8416,19 +8638,19 @@ function createAboutDialog($) {
             tab.reference=record.reference;
             references.push([tab,record.reference]);
           }
-        }catch{skipped++}
+        }catch(e){failures.push(record.name+"（"+StudioGpu.message(e)+"）")}
       }
       const preferred=tabs.find(tab=>tab.id===activeId)??tabs.at(-1);
       if(preferred&&!await selectTab(preferred))refreshTabs();
       for(const [tab,reference] of references)attachReference(tab,reference,false);
-      if(skipped)message("有 "+skipped+" 份画稿未能恢复");
+      if(failures.length)message("未能恢复，"+failures.join(" / "));
     }catch(e){storageError(e)}
   }
   $("file").onchange=e=>{
     openFiles(Array.from(e.target.files,file=>({file})));
     e.target.value="";
   };
-  $("open").onclick=pickDrawings;
+  $("open").onclick=$("welcomeOpen").onclick=pickDrawings;
   $("reloadDrawing").onclick=reloadCurrent;
   $("reloadFile").oncancel=()=>{reloadTarget=null};
   $("reloadFile").onchange=e=>{
@@ -8538,9 +8760,7 @@ function createAboutDialog($) {
     if(next===undefined)return;
     e.preventDefault();setSidebarWidth(next);
   };
-  function sidebar(on){
-    sidebarRequested=on;
-    const show=on&&Boolean(activeTab);
+  function sidebar(show){
     const wasHidden=aside.hidden;
     if(!show)finishSidebarResize();
     aside.hidden=!show;
@@ -8664,6 +8884,8 @@ function createAboutDialog($) {
   new ResizeObserver(thumbnail).observe(nav);
   window.addEventListener("resize",resize);
   function syncRendererControls(reason=""){
+    welcomeError.textContent=reason?"GPU 不可用，"+reason:"";
+    welcomeControls(false);
     $("export").disabled=!activeTab||!StudioGpu.enabled;
     $("playDrawing").disabled=$("panTool").disabled=$("selectTool").disabled=$("export").disabled;
     if(reason){
@@ -8671,7 +8893,7 @@ function createAboutDialog($) {
       canvasTools.cancel();canvasTools.render();
       $("motion").hidden=true;
       $("status").textContent="GPU 不可用";
-      message("GPU 不可用，"+reason);
+      if(activeTab)message("GPU 不可用，"+reason);
     }else about.ready(StudioGpu.adapterInfo);
   }
   async function refreshBackend(){
@@ -8707,6 +8929,7 @@ function createAboutDialog($) {
   }
   async function recoverRenderer(error){
     if(recovering)return;
+    StudioExamples.cancelPending();
     recovering=true;
     try{
       const lost=StudioGpu.lost;StudioGpu.disable();about.recovering();
@@ -8723,8 +8946,12 @@ function createAboutDialog($) {
     if(StudioGpu.enabled&&StudioGpu.lost)recoverRenderer(Error("GPU 设备已丢失"));
   }));
 
+  sidebar(!compact.matches);
   updateWorkspace();
-  openQueue=chooseRenderer("gpu",false).then(()=>StudioGpu.enabled&&restoreWorkspace());
+  openQueue=chooseRenderer("gpu",false).then(()=>StudioGpu.enabled&&restoreWorkspace()).finally(()=>{
+    $("restoring").hidden=true;
+    welcome.hidden=false;
+  });
 })();
 </script><template id="thirdPartyNotices">Nibelle Engine – third-party notices
 

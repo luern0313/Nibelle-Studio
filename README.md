@@ -79,6 +79,7 @@ Shader（着色器）可以给画笔加纹理、给色面加材质、给图层�
 
 > [!TIP]
 > 只看画稿可以跳过 CLI。在 [studio.html 文件页](app/studio.html) 点击「Download raw file」，用支持 WebGPU 且已开启硬件加速的浏览器打开下载的文件。
+> 想离线试用《虹彩》《朝颜》和《浮光》，可下载并解压仓库，打开其中的 `app/studio.html`。
 
 ### 让 AI 从空白画布开始
 

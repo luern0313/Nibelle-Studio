@@ -84,7 +84,8 @@ class LayerPanel extends LayerTree {
     super.close();
     cancelAnimationFrame(this.ctxFrame);this.ctxFrame=0;
     this.app.doc=null;this.keep=null;this.searchFolds.clear();
-    this.soloBar.hidden=this.context.hidden=true;
+    this.findBar.hidden=this.soloBar.hidden=this.context.hidden=true;
+    for(const button of this.tools.el.querySelectorAll("[aria-pressed=true]"))button.setAttribute("aria-pressed","false");
     this.tools.el.querySelector(".lp-roles").replaceChildren();
     this.tools.el.querySelector(".lp-solo").disabled=this.tools.el.querySelector('[data-act="reset"]').disabled=true;
   }
