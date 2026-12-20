@@ -2,15 +2,11 @@
 
 const StudioExamples = (() => {
   const folder = "studio/examples/";
-  const catalog = [
-    {title: "虹彩"},
-    {title: "朝颜", author: "Nayu_dada", model: "anima"},
-    {title: "浮光", author: "晓湮Daybreak_Dawn", model: "krea2"},
-  ];
   const loadTimeoutMs = 30000;
   let pending = null;
 
   function mount(actions) {
+    const catalog = JSON.parse(document.getElementById("exampleCatalog").textContent);
     const list = document.getElementById("examples");
     const row = document.getElementById("exampleRow").content.firstElementChild;
     for (const {title, author, model} of catalog) {

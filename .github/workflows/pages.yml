@@ -49,9 +49,11 @@ jobs:
           $examples = 'studio/examples'
           $destination = New-Item -ItemType Directory -Path (Join-Path $site $examples)
           Copy-Item -LiteralPath 'app/studio.html' -Destination (Join-Path $site 'index.html')
-          foreach ($title in '虹彩', '朝颜', '浮光') {
+          $catalog = Get-Content -LiteralPath "app/$examples/catalog.json" -Raw -Encoding utf8 | ConvertFrom-Json
+          if (!$catalog) { throw 'The example catalog is empty.' }
+          foreach ($entry in $catalog) {
             foreach ($extension in 'js', 'png') {
-              $file = Get-Item -LiteralPath "app/$examples/$title.$extension"
+              $file = Get-Item -LiteralPath "app/$examples/$($entry.title).$extension"
               if (!$file.Length) { throw "Empty example file: $($file.Name)" }
               Copy-Item -LiteralPath $file.FullName -Destination $destination.FullName
             }

@@ -50,6 +50,7 @@ def build():
         "LAYER_THUMBNAILS": "layer-thumbnails.js",
         "LAYERS": "layers.js",
         "WORKSPACE": "workspace-storage.js",
+        "EXAMPLE_CATALOG": "examples/catalog.json",
         "EXAMPLES": "examples.js",
         "APP": "app.js",
     }.items():
