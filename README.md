@@ -14,7 +14,7 @@
 
 <h4>为 AI 设计的矢量绘画引擎</h4>
 
-**[在线打开 Nibelle Studio](https://luern0313.github.io/Nibelle-Studio/)**　[离线使用](<app/Nibelle Studio.md>)
+**[下载 Skill](https://github.com/luern0313/Nibelle-Studio/releases)**　**[在线打开 Nibelle Studio](https://luern0313.github.io/Nibelle-Studio/)**
 
 </div>
 
