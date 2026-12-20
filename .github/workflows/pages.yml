@@ -1,0 +1,76 @@
+name: Publish Nibelle Studio
+
+on:
+  push:
+    branches: [master]
+    paths: &studio_paths
+      - .github/workflows/pages.yml
+      - app/build_studio.py
+      - app/package.json
+      - app/studio.html
+      - app/studio/**
+      - renderer/gpu/THIRD-PARTY.txt
+  pull_request:
+    branches: [master]
+    paths: *studio_paths
+  workflow_dispatch:
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Rebuild and verify the offline page
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python app/build_studio.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git diff --quiet HEAD -- app/studio.html
+          if ($LASTEXITCODE -ne 0) {
+            throw 'Rebuild with python app/build_studio.py and commit app/studio.html.'
+          }
+      - name: Prepare the site and verify example files
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $site = Join-Path $env:RUNNER_TEMP 'site'
+          $examples = 'studio/examples'
+          $destination = New-Item -ItemType Directory -Path (Join-Path $site $examples)
+          Copy-Item -LiteralPath 'app/studio.html' -Destination (Join-Path $site 'index.html')
+          foreach ($title in '虹彩', '朝颜', '浮光') {
+            foreach ($extension in 'js', 'png') {
+              $file = Get-Item -LiteralPath "app/$examples/$title.$extension"
+              if (!$file.Length) { throw "Empty example file: $($file.Name)" }
+              Copy-Item -LiteralPath $file.FullName -Destination $destination.FullName
+            }
+          }
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        if: github.ref == 'refs/heads/master'
+        with:
+          path: ${{ runner.temp }}/site
+
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
