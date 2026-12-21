@@ -3,13 +3,13 @@ import json
 import os
 from pathlib import Path
 import subprocess
-import sys
 from tempfile import TemporaryDirectory
 import unittest
 
 from PIL import Image
 
 ROOT=Path(__file__).resolve().parents[1]
+CLI=ROOT/"cli"/"bin"/("nibelle.cmd" if os.name=="nt" else "nibelle")
 ART='''<svg xmlns="http://www.w3.org/2000/svg" xmlns:nib="urn:nibelle:paint:2" data-nibelle-version="2"
  width="120" height="80" viewBox="10 20 60 40">
  <defs><linearGradient id="blue"><stop stop-color="#123456"/><stop offset="1" stop-color="#44aadd"/></linearGradient>
@@ -32,9 +32,7 @@ class Commands(unittest.TestCase):
         self.art.write_text(ART,encoding="utf-8")
 
     def cli(self,*args,ok=True):
-        result=subprocess.run([sys.executable,"-B",str(ROOT/"nibelle.py"),*map(str,args)],
-                              cwd=self.work,capture_output=True,encoding="utf-8",
-                              env={**os.environ,"PYTHONIOENCODING":"utf-8"})
+        result=subprocess.run([CLI,*map(str,args)],cwd=self.work,capture_output=True,encoding="utf-8")
         if not ok:
             self.assertNotEqual(result.returncode,0)
             return result.stderr

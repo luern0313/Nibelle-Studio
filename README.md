@@ -86,11 +86,13 @@ Shader（着色器）可以给画笔加纹理、给色面加材质、给图层�
 
 ### 让 AI 从空白画布开始
 
-[构建好 CLI](#从源码构建-cli) 后，用能看图、读写文件和执行命令的 AI 编程助手加载 [Nibelle Skill](nibelle/SKILL.md)，试着这样说。
+Windows x64、macOS（x64、ARM64）和 Linux（x64、ARM64，glibc 2.28 及以上）共用一个 [Nibelle Skill](nibelle/SKILL.md) 安装包。内置的 Rust CLI 在本机渲染画稿和分析图像，无需安装 Python 或 Rust。渲染画稿需要硬件 GPU。
+
+[下载 Skill](https://github.com/luern0313/Nibelle-Studio/releases) 并解压，得到一个 `nibelle/` 文件夹。选用能看图、读写文件和执行命令的 AI 编程助手，按它的 Skill 安装说明加载整个文件夹。试着这样说。
 
 > 用 `$nibelle` 画一朵粉色睡莲。花、叶和水纹分层画。先渲染草稿看看构图，再补细节，最后给我 `.nibl` 画稿和 PNG 预览图。
 
-调用 `$nibelle` 时直接附一张参考图，默认按图临摹。只想借用配色或笔法时，说明要参考哪一部分即可。
+调用 `$nibelle` 时直接附一张参考图，默认按图临摹。参考图推荐 PNG、JPEG 或 WebP。只想借用配色或笔法时，说明要参考哪一部分即可。
 
 ### 查看画稿，继续修改
 
@@ -110,19 +112,22 @@ Nibelle Studio 和 Nibelle CLI 共用 Nibelle Engine。引擎基于 Rust 和 wgp
 |------------------------------------------|-----------|
 | 查看整图、局部或单个图层                             | `render`  |
 | 定位图层、笔迹和材质                               | `inspect` |
+| 裁切参考图，生成坐标网格、灰度图或边缘图                   | `ref`     |
 | 对照参考图或上一版，检查改动范围                         | `compare` |
+| 按笔迹 ID 测量相对原图的偏移和墨宽                       | `diagnose` |
 | 将 `scene.svg`、Shader 和素材打包成一份 `.nibl` 画稿 | `pack`    |
 
 ### 从源码构建 CLI
 
-以 Windows x64 为例，安装 Rust 工具链和 Python 3.11 或更高版本，在仓库根目录用 PowerShell 7 运行以下命令。首次构建需要联网下载依赖。
+以 Windows x64 为例，构建机需要 Rust 工具链、配套的 C 编译器和 Python 3.11 或更高版本。在仓库根目录用 PowerShell 7 运行以下命令。首次构建需要联网下载依赖。
 
 ```powershell
-python renderer/build.py --native &&
-    python renderer/package_runtimes.py windows-x64
+$ErrorActionPreference = 'Stop'
+python -B renderer/build.py --native
+if ($LASTEXITCODE -ne 0) { throw '原生构建失败' }
 ```
 
-构建后运行 `./nibelle/bin/nibelle.cmd --help` 查看命令。
+构建后运行 `./nibelle/bin/nibelle.cmd --help` 查看命令。五个平台的 CLI 可执行文件不随源码提交。制作通用 Skill 包时，按[五平台原生构建](app/cli/README.md#五平台原生构建)准备工具，用 `renderer/package_release.py --build` 一次完成编译、校验和打包。
 
 [内置画笔参数](nibelle/references/brushes.md)　[Shader 使用指南](nibelle/references/shader-workflow.md)　[命令行与构建](app/cli/README.md)
 
@@ -132,4 +137,4 @@ python renderer/build.py --native &&
 
 ## 开源协议
 
-项目代码采用 [MIT License](LICENSE)。渲染器的第三方依赖及其许可证见[第三方声明](renderer/gpu/THIRD-PARTY.txt)。
+项目代码采用 [MIT License](LICENSE)。第三方依赖及其许可证见[渲染器声明](renderer/gpu/THIRD-PARTY.txt)和[原生 CLI 声明](nibelle/THIRD-PARTY.txt)。

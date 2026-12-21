@@ -1,5 +1,6 @@
 """在 Windows 的独立 GNU 工具链中预热或构建五个平台的原生 CLI。
 
+python -B renderer/build_native.py prepare --setup --sdk <路径>  首次下载工具和依赖并预热
 python -B renderer/build_native.py prepare        离线预热并运行 Windows 探针
 python -B renderer/build_native.py build          构建到 %TEMP%/nibelle-engine-dev/native-release/target
 python -B renderer/build_native.py build --stage  发布时构建、校验并更新两处 bin
@@ -15,11 +16,16 @@ import subprocess
 import sys
 import tempfile
 
-from build import APP, SKILL, platform_name, remapped_cargo_env, stage_native_support
+from build import APP, SKILL, native_build_id, platform_name, remapped_cargo_env, stage_native_support
+from notices import write_native
+from release_version import sync_versions
 
 
 GPU = Path(__file__).resolve().parent / "gpu"
 HOST = "x86_64-pc-windows-gnu"
+ZIG_VERSION = "0.14.1"
+ZIG_AS = "cc -c -target x86_64-windows-gnu"
+HOST_IMPORTS = ("advapi32", "ole32", "oleaut32")
 TARGETS = (
     HOST,
     "x86_64-unknown-linux-gnu",
@@ -27,6 +33,12 @@ TARGETS = (
     "aarch64-unknown-linux-gnu",
 )
 PROBE = """fn main() {
+    // 实际链接静态字库，避免只编译了 C 文件却遗漏目标平台的符号问题。
+    unsafe {
+        let mut library = std::ptr::null_mut();
+        assert_eq!(freetype_sys::FT_Init_FreeType(&mut library), 0);
+        assert_eq!(freetype_sys::FT_Done_FreeType(library), 0);
+    }
     let instance = wgpu::Instance::default();
     for adapter in instance.enumerate_adapters(wgpu::Backends::all()) {
         let info = adapter.get_info();
@@ -63,31 +75,73 @@ def seed_registry(kit, cargo_home):
         for file in source.rglob("*"):
             if file.is_file():
                 out = dest / file.relative_to(source)
-                if not out.exists() or out.stat().st_size != file.stat().st_size:
+                if not out.exists():
                     out.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copyfile(file, out)
 
 
+def prepare_host_imports(env, kit, work):
+    # cc-rs 的 find-msvc-tools 在 Windows 宿主上链接这三项。精简 GNU 工具链缺少导入库，
+    # 用 Zig 自带的 MinGW 定义生成，供构建脚本使用，无须安装 SDK 或复制系统 DLL。
+    mingw = kit / "zig-tools/ziglang/lib/libc/mingw"
+    zig = kit / "zig-tools/ziglang/zig.exe"
+    dlltool = Path(env["NIBELLE_DLLTOOL"])
+    imports = work / "gnu-imports"
+    imports.mkdir(exist_ok=True)
+    includes = mingw / "def-include"
+    newest = max(p.stat().st_mtime_ns for p in (zig, dlltool, *includes.glob("*.def.in")))
+    for name in HOST_IMPORTS:
+        source = mingw / f"lib-common/{name}.def.in"
+        library = imports / f"lib{name}.a"
+        if library.exists() and library.stat().st_mtime_ns >= max(newest, source.stat().st_mtime_ns):
+            continue
+        with tempfile.TemporaryDirectory(dir=imports) as tmp:
+            definition = f"{name}.def"
+            subprocess.run([zig, "cc", "-target", "x86_64-windows-gnu", "-x", "c", "-E", "-P",
+                            "-DDEF_X64", "-I", includes, source, "-o", definition],
+                           cwd=tmp, env=env, check=True)
+            subprocess.run([dlltool, "-m", "i386:x86-64", "-d", definition, "-l", library.name,
+                            "-S", zig, "-f", ZIG_AS],
+                           cwd=tmp, env=env, check=True)
+            (Path(tmp) / library.name).replace(library)
+    env["LIBRARY_PATH"] = os.pathsep.join(filter(None, (str(imports), env.get("LIBRARY_PATH"))))
+
+
 def target_env(base, kit, toolchain, work, target):
     env = base.copy()
+    env["NIBELLE_ZIG"] = str(kit / "zig-tools/ziglang/zig.exe")
+    if "darwin" not in target:
+        env.pop("SDKROOT", None)
     prefix = "CARGO_TARGET_" + target.upper().replace("-", "_")
     linker_flags = ()
-    if "linux" in target:
-        arch = target.split("-")[0]
+    arch = target.split("-")[0]
+    # cc-rs 默认向 Clang 追加 Rust 目标三元组，Zig 要求使用自己的目标名称。
+    # 仅为本次构建明确指定优化和目标参数，Rust 的最终链接器仍按平台选择。
+    cflags = "-O2 -ffunction-sections -fdata-sections -g0 -fPIC"
+    if target == HOST:
+        c_target = "x86_64-windows-gnu"
+        # 与 Rust GNU 的 msvcrt 一致，避免 Zig 的 UCRT 头引入 __intrinsic_setjmpex。
+        cflags += " -D__MSVCRT_VERSION__=0x0700 -U_UCRT"
+        # 与 Rust GNU 链接器配套的 dlltool 负责导入库，Zig 提供汇编器。
+        dlltool = work / "gnu-dlltool.cmd"
+        write_if_changed(dlltool, f'@"%NIBELLE_DLLTOOL%" %* -S "%NIBELLE_ZIG%" -f "{ZIG_AS}"\r\n'.encode("ascii"))
+        linker_flags = (f"-Cdlltool={dlltool}",)
+    elif "linux" in target:
+        c_target = f"{arch}-linux-gnu.2.28"
         linker = work / f"{arch}-linux.cmd"
-        command = f'@"%NIBELLE_PYTHON%" -B "%NIBELLE_ZIG_LINK%" {arch}-linux-gnu.2.28 %*\r\n'
+    else:
+        c_target = f"{arch}-macos"
+        linker = work / f"{arch}-macos.cmd"
+        env["SDKROOT"] = Path(env["SDKROOT"]).as_posix()
+        env["NIBELLE_LLD"] = str(toolchain / "lib/rustlib" / HOST / "bin/rust-lld.exe")
+        linker_flags = ("-Clinker-flavor=ld64.lld", "-Clink-arg=-adhoc_codesign")
+    if target != HOST:
+        command = f'@"%NIBELLE_PYTHON%" -B "%NIBELLE_ZIG_LINK%" {c_target} %*\r\n'
         write_if_changed(linker, command.encode("ascii"))
         env[prefix + "_LINKER"] = str(linker)
         env["NIBELLE_PYTHON"] = sys.executable
         env["NIBELLE_ZIG_LINK"] = str(Path(__file__).with_name("zig_link.py").resolve())
-        env["NIBELLE_ZIG"] = str(kit / "zig-tools/ziglang/zig.exe")
-        env["ZIG_GLOBAL_CACHE_DIR"] = str(work / "zig-cache")
-        env["ZIG_LOCAL_CACHE_DIR"] = str(work / "zig-local")
-    elif "darwin" in target:
-        env["SDKROOT"] = (kit / "MacOSX12.3.sdk").as_posix()
-        env["NIBSDK_LLD"] = str(toolchain / "lib/rustlib" / HOST / "bin/rust-lld.exe")
-        env[prefix + "_LINKER"] = str(kit / "darwin-link.exe")
-        linker_flags = ("-Clinker-flavor=ld64.lld", "-Clink-arg=-adhoc_codesign")
+    env.update(CC=f"zig cc -target {c_target}", AR="zig ar", CFLAGS=cflags, CRATE_CC_NO_DEFAULTS="1")
     return remapped_cargo_env(env, Path(env["CARGO_TARGET_DIR"]), target, kit=kit, linker_flags=linker_flags)
 
 
@@ -119,8 +173,11 @@ def signed_macho(data):
     return False
 
 
-def verify_binary(file, target):
-    data = file.read_bytes()
+def verify_binary(file, target, *, build_id=None, data=None):
+    if data is None:
+        data = file.read_bytes()
+    if build_id is not None and build_id.encode("ascii") not in data:
+        raise ValueError(f"{target} 缺少当前源码的构建标识，请用 --build 重新构建五个平台：{file}")
     arm = target.startswith("aarch64")
     if "windows" in target:
         pe = struct.unpack_from("<I", data, 0x3C)[0]
@@ -172,15 +229,67 @@ def stage_binaries(candidates, directories):
             raise
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("action", choices=["prepare", "build"], help="prepare 编译独立 wgpu 探针，build 编译 CLI 到私有缓存")
-    parser.add_argument("--kit", type=Path, default=Path(tempfile.gettempdir()) / "nibelle-engine-dev")
-    parser.add_argument("--stage", action="store_true", help="将全部已校验的正式程序同步到 skill 和 CLI 的 bin")
-    args = parser.parse_args()
-    if args.stage and args.action != "build":
-        parser.error("--stage 仅用于 build")
-    kit = args.kit.resolve()
+def tool_options(parser):
+    parser.add_argument("--kit", type=Path, default=os.environ.get("NIBELLE_KIT") or
+                        Path(tempfile.gettempdir()) / "nibelle-engine-dev", help="独立工具目录，默认读取 NIBELLE_KIT")
+    parser.add_argument("--sdk", type=Path, help="macOS SDK 路径，也可通过 SDKROOT 或工具目录中的 MacOSX*.sdk 指定")
+    parser.add_argument("--setup", action="store_true",
+                        help="联网在 --kit 中准备 Rust GNU、Zig 和锁定的依赖，需要 rustup 和 pip")
+
+
+def macos_sdk(kit, sdk):
+    if not sdk and os.environ.get("SDKROOT"):
+        sdk = Path(os.environ["SDKROOT"])
+    if not sdk:
+        choices = sorted(p for p in kit.glob("MacOSX*.sdk") if p.is_dir())
+        if len(choices) != 1:
+            raise ValueError("请用 --sdk 指定从 Xcode 取得的 macOS SDK，或在 --kit 下放置一份 MacOSX*.sdk")
+        sdk = choices[0]
+    for name in ("usr/lib/libSystem.tbd", "usr/lib/libobjc.tbd", "usr/lib/libiconv.tbd"):
+        if not (sdk / name).is_file():
+            raise ValueError(f"macOS SDK 缺少 {name}，请检查 --sdk {sdk}")
+    for name in ("Metal", "Foundation", "CoreFoundation", "QuartzCore", "CoreGraphics"):
+        framework = sdk / "System/Library/Frameworks" / f"{name}.framework"
+        if not any(framework.rglob(f"{name}.tbd")):
+            raise ValueError(f"macOS SDK 缺少 {name}.framework 的链接文件，请检查 --sdk {sdk}")
+    return sdk.resolve()
+
+
+def setup_tools(kit, env, cargo):
+    # rustup 和 pip 只写入本次构建的私有目录，不修改开发机默认工具链。
+    rustup = shutil.which("rustup") or kit / "bootstrap/rustup.exe"
+    if not Path(rustup).is_file():
+        raise ValueError("请先准备 rustup，或将 rustup.exe 放到 --kit 下的 bootstrap 目录")
+    subprocess.run([rustup, "toolchain", "install", f"stable-{HOST}", "--profile", "minimal",
+                    "--target", ",".join(TARGETS[1:]), "--force-non-host", "--no-self-update"],
+                   env=env, check=True)
+    subprocess.run([sys.executable, "-m", "pip", "install", "--disable-pip-version-check",
+                    "--no-deps", "--only-binary=:all:", "--no-compile", "--upgrade",
+                    "--target", kit / "zig-tools", f"ziglang=={ZIG_VERSION}"], check=True)
+    subprocess.run([cargo, "fetch", "--locked", "--manifest-path", GPU / "Cargo.toml"], env=env, check=True)
+
+
+def check_tools(kit, toolchain, dlltool):
+    zig = kit / "zig-tools/ziglang/zig.exe"
+    required = [toolchain / "bin/rustc.exe", toolchain / "bin/cargo.exe",
+                toolchain / "lib/rustlib" / HOST / "bin/rust-lld.exe", dlltool, zig,
+                dlltool.parent / "x86_64-w64-mingw32-gcc.exe", dlltool.parent / "ld.exe"]
+    required.extend(zig.parent / f"lib/libc/mingw/lib-common/{name}.def.in" for name in HOST_IMPORTS)
+    missing = [str(p) for p in required if not p.is_file()]
+    missing.extend(t for t in TARGETS if not any((toolchain / "lib/rustlib" / t / "lib").glob("libstd-*.rlib")))
+    if missing:
+        raise ValueError("工具链缺少 " + "、".join(missing) + "，请检查 --kit 或使用 --setup")
+    version = subprocess.check_output([zig, "version"], text=True).strip()
+    if version != ZIG_VERSION:
+        raise ValueError(f"需要 Zig {ZIG_VERSION}，当前为 {version}，可用 --setup 准备")
+
+
+def build_all(kit, *, sdk=None, setup=False, prepare=False, stage=False):
+    if os.name != "nt":
+        raise ValueError("五平台交叉构建需要 Windows x64 构建机")
+    kit = kit.resolve()
+    sdk = macos_sdk(kit, sdk)
+    sync_versions()
     work = kit / "native-release"
     work.mkdir(parents=True, exist_ok=True)
     toolchain = kit / "rustup-home/toolchains" / f"stable-{HOST}"
@@ -189,10 +298,21 @@ def main():
     target_dir = work / "target"
     env = dict(os.environ, CARGO_HOME=str(cargo_home), CARGO_TARGET_DIR=str(target_dir),
                RUSTC=str(toolchain / "bin/rustc.exe"), RUSTUP_HOME=str(kit / "rustup-home"),
-               PATH=os.pathsep.join(map(str, (toolchain / "bin", kit / "ucrt64/bin", os.environ["PATH"]))))
-    prepare = args.action == "prepare"
-    if prepare:
+               ZIG_GLOBAL_CACHE_DIR=str(work / "zig-cache"), ZIG_LOCAL_CACHE_DIR=str(work / "zig-local"),
+               PATH=os.pathsep.join(map(str, (toolchain / "bin", kit / "zig-tools/ziglang", os.environ["PATH"]))))
+    env.setdefault("CARGO_BUILD_BUILD_DIR", str(work / "build-nibelle"))
+    if setup:
+        setup_tools(kit, env, cargo)
+    dlltool = toolchain / "lib/rustlib" / HOST / "bin/self-contained/dlltool.exe"
+    check_tools(kit, toolchain, dlltool)
+    env["NIBELLE_DLLTOOL"] = str(dlltool)
+    env["SDKROOT"] = str(sdk)
+    prepare_host_imports(env, kit, work)
+    if prepare and not setup:
         seed_registry(kit, cargo_home)
+    build_id = None if prepare else native_build_id()
+    if build_id:
+        env["NIBELLE_BUILD_ID"] = build_id
     manifest = warm_manifest(work) if prepare else GPU / "Cargo.toml"
     binary = "nibelle-link-probe" if prepare else "nibelle-engine"
     candidates = []
@@ -202,12 +322,29 @@ def main():
                         "--bin", binary, "--target", target],
                        env=target_env(env, kit, toolchain, work, target), cwd=work, check=True)
         file = target_dir / target / "release" / (binary + (".exe" if target == HOST else ""))
-        candidates.append((target, file, verify_binary(file, target)))
+        candidates.append((target, file, verify_binary(file, target, build_id=build_id)))
         if target == HOST:
             subprocess.run([file, *([] if prepare else ["capabilities", "--json"])], cwd=work, check=True)
-    if args.stage:
+    if build_id and build_id != native_build_id():
+        raise ValueError("构建期间源码已变化，请重新构建")
+    if stage:
+        write_native(TARGETS, cargo=cargo, env=dict(env, CARGO_NET_OFFLINE="true"))
         stage_native_support()
         stage_binaries(candidates, (SKILL / "bin", APP / "cli/bin"))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("action", choices=["prepare", "build"], help="prepare 编译独立 wgpu 探针，build 编译 CLI 到私有缓存")
+    tool_options(parser)
+    parser.add_argument("--stage", action="store_true", help="将全部已校验的正式程序同步到 skill 和 CLI 的 bin")
+    args = parser.parse_args()
+    if args.stage and args.action != "build":
+        parser.error("--stage 仅用于 build")
+    try:
+        build_all(args.kit, sdk=args.sdk, setup=args.setup, prepare=args.action == "prepare", stage=args.stage)
+    except (OSError, ValueError, subprocess.CalledProcessError, struct.error) as exc:
+        parser.error(str(exc))
 
 
 if __name__ == "__main__":

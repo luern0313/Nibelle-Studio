@@ -1,6 +1,7 @@
 """Build and stage the shared renderer for the CLI, Skill and Studio."""
 import argparse
 from base64 import b64encode
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -8,12 +9,28 @@ import platform
 import shutil
 import subprocess
 from tempfile import gettempdir, TemporaryDirectory
-from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
-ROOT = Path(__file__).resolve().parent.parent
+from release_version import MANIFEST, ROOT, project_version, sync_versions
+
 APP = ROOT / "app"
 SKILL = ROOT / "nibelle"
-MANIFEST = ROOT / "renderer/gpu/Cargo.toml"
+CLI_NOTICES = APP / "cli/THIRD-PARTY.txt"
+
+
+def native_build_id():
+    """Identify compiled inputs, independently of Git, the OS and the checkout path."""
+    gpu = MANIFEST.parent
+    inputs = [MANIFEST, gpu / "Cargo.lock", gpu.parent / "shared/brushes-v1.json"]
+    inputs.extend(p for p in (gpu / "src").rglob("*")
+                  if p.suffix in {".rs", ".wgsl", ".ttf"} and p != gpu / "src/web.rs")
+    digest = hashlib.sha256()
+    for path in sorted(inputs, key=lambda p: p.as_posix()):
+        data = path.read_bytes()
+        if path.suffix != ".ttf":
+            data = data.replace(b"\r\n", b"\n")
+        digest.update(path.relative_to(ROOT).as_posix().encode("utf-8") + b"\0")
+        digest.update(hashlib.sha256(data).digest())
+    return f"{project_version()} (nibelle-source-sha256:{digest.hexdigest()})"
 
 
 def target_directory():
@@ -82,31 +99,14 @@ def stage_native(binary, target):
 
 
 def stage_native_support():
-    sources = {"__main__.py": APP / "nibelle.py"}
-    for name in ("__init__", "images", "comparison", "diagnosis"):
-        sources[f"cli/{name}.py"] = APP / "cli" / (name + ".py")
-    for name in ("elements", "ink", "review"):
-        sources[f"quality/{name}.py"] = APP / "quality" / (name + ".py")
-    target = SKILL / "runtime/nibelle.pyz"
-    target.parent.mkdir(parents=True, exist_ok=True)
-    with ZipFile(target, "w", compression=ZIP_DEFLATED) as bundle:
-        bundle.writestr(ZipInfo("quality/__init__.py"), "")
-        for name, source in sources.items():
-            bundle.writestr(ZipInfo(name), source.read_bytes(), compress_type=ZIP_DEFLATED)
-    dest = APP / "cli/runtime"
-    dest.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(target, dest / target.name)
     (SKILL / "bin/nibelle").chmod(0o755)
     launchers = APP / "cli/bin"
     launchers.mkdir(parents=True, exist_ok=True)
     for name in ("nibelle", "nibelle.cmd"):
         shutil.copy2(SKILL / "bin" / name, launchers / name)
 
-    notices = MANIFEST.with_name("THIRD-PARTY.txt").read_text(encoding="utf-8")
-    for folder in (APP / "cli", SKILL / "runtime"):
-        target = folder / "THIRD-PARTY.txt"
-        if not target.is_file() or target.read_text(encoding="utf-8") != notices:
-            target.write_text(notices, encoding="utf-8")
+    shutil.copyfile(CLI_NOTICES, SKILL / CLI_NOTICES.name)
+    shutil.copyfile(ROOT / "LICENSE", SKILL / "LICENSE")
 
 
 def stage_web(bindgen: Path):
@@ -139,6 +139,7 @@ def main():
     opts = parser.parse_args()
     if not (opts.web or opts.native or opts.binary):
         parser.error("请选择 --web、--native 或 --binary")
+    sync_versions()
     if opts.binary:
         stage_native(opts.binary, opts.target)
     if opts.native or opts.web:
@@ -146,8 +147,10 @@ def main():
         cargo = ["cargo", "build", "--locked", "--release", "--manifest-path", str(MANIFEST)]
     if opts.native:
         targets = ["--target", opts.target] if opts.target else []
+        env = remapped_cargo_env(os.environ, directory, opts.target or cargo_host())
+        env["NIBELLE_BUILD_ID"] = native_build_id()
         subprocess.run(cargo + ["--bin", "nibelle-engine"] + targets, check=True,
-                       env=remapped_cargo_env(os.environ, directory, opts.target or cargo_host()))
+                       env=env)
         name = "nibelle-engine" + (".exe" if platform_name(opts.target).startswith("windows") else "")
         stage_native(directory / (opts.target or "") / "release" / name, opts.target)
     if opts.native or opts.binary:

@@ -1,4 +1,4 @@
-param([string]$Nib = (Join-Path (Split-Path -Parent $PSScriptRoot) $(if ($IsWindows -or $env:OS -eq 'Windows_NT') {'bin/nibelle.cmd'} else {'bin/nibelle'})))
+param([string]$Nib = (Join-Path (Split-Path -Parent $PSScriptRoot) $(if ($IsWindows -or $env:OS -eq 'Windows_NT') {'bin/windows-x64/nibelle.exe'} else {'bin/nibelle'})))
 
 $ErrorActionPreference = 'Stop'
 $cli = Get-Command $Nib -ErrorAction Stop

@@ -8,8 +8,11 @@ on:
       - .github/scripts/verify_studio.py
       - LICENSE
       - app/package.json
+      - app/package-lock.json
       - app/studio/**
       - renderer/build.py
+      - renderer/release_version.py
+      - renderer/gpu/Cargo.toml
       - renderer/gpu/THIRD-PARTY.txt
   pull_request:
     branches: [master]
@@ -36,6 +39,8 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          python -B renderer/release_version.py --check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python .github/scripts/verify_studio.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1

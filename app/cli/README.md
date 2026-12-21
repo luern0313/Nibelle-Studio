@@ -1,9 +1,11 @@
 # Nibelle CLI
 
-从项目根目录运行。Windows PowerShell 入口为 `app/nibelle.ps1`，其他平台可以使用 `python app/nibelle.py`。各命令支持 `--help`。下面用一条合成笔迹生成参考 PNG，演示范围查询、裁片和对照。复核自己的作品时，把 `$ref` 指向独立原图。
+从发布包解压后的目录运行 `.\nibelle\bin\nibelle.cmd --help`（Windows）或 `./nibelle/bin/nibelle --help`（macOS、Linux）。各命令也支持 `--help`。
+
+在源码仓库中，先[构建本机 CLI](../../README.md#从源码构建-cli)，再从仓库根目录运行下例。示例用合成笔迹生成参考 PNG，演示范围查询、裁片和对照。复核自己的作品时，把 `$ref` 指向独立原图。
 
 ```powershell
-$nib = '.\app\nibelle.ps1'
+$nib = '.\nibelle\bin\nibelle.cmd'
 $art = 'app/tests/fixtures/brush-swatch.svg'
 $ref = 'out/reference.png'
 New-Item -ItemType Directory -Force -Path out | Out-Null
@@ -62,6 +64,8 @@ Write-Output $review
 
 ## 坐标与图层
 
+CLI 中的位图可用作 `ref`、`compare` 和 `diagnose` 的参考图，也可用作 `compare` 的已渲染图或蒙版。推荐 PNG、JPEG、WebP。还可读取 GIF、BMP、TIFF、AVIF、JPEG 2000，支持范围因编码变体而异。多帧图片取首帧。16 位 RGB、RGBA 及带透明通道的灰度 PNG 逐通道取高 8 位，纯灰度的 16 位样本截到 255。需要精确复核像素时，建议各轮使用同一份无损 PNG。
+
 - `--region X Y WIDTH HEIGHT` 为原图整数像素，左上角为原点，右、下端点不含在内。默认取全图。参考图按 EXIF 方向解码；Nibelle 以原生 1× 渲染画布为准，先应用根 viewBox、宽高比和组变换。比较的所有输入必须同尺寸、已对齐。
 - `inspect` 按从底到顶的顺序列组，`--objects` 同时列出单笔和填色对象，`--json --out out/tree.json` 写入结构化结果。图层记录含 ID、对象地址、父地址、顺序、可见开关、用途、有效笔刷用量、范围和匹配的绘画元素数。区域查询按渲染器的包围盒筛选，包含笔刷与柔边的余量；蒙版内实际显色范围可更小。本文的计数包含隐藏绘画对象；定义资源不列入绘画树。`documentStats` 和预设表始终描述整份文件。
 - `--layer ID` 可以重复，多个对象一起按原有顺序合成。独显会打开被选对象及其祖先，保留原有变换、渐变坐标、组透明度、裁切和蒙版。选中组后，组内原先隐藏的子项仍然隐藏。`--hide-layer ID` 可重复，隐藏优先。优先使用作者给出的稳定 ID；未命名对象可用 `inspect --objects` 给出的地址（例如 `'@/1/3'`）。地址随结构调整而改变。
@@ -69,7 +73,7 @@ Write-Output $review
 
 ## 原图辅助和批量裁片
 
-`ref` 的主输出始终是干净的 PNG。`--grid 20`、`--gray` 或 `--edges` 会另存 `*.guide.png`；网格线与刻度锚定全图坐标。灰度和边缘二选一，可以叠加网格。`--context 24` 向四周各扩 24 个原图像素，到原图边缘截断。标准输出给出实际取到的区域。原图放大采用最近邻，便于看清源像素。
+`ref` 的主输出始终是干净的 PNG。`--grid 20`、`--gray` 或 `--edges` 会另存 `*.guide.png`；网格线与刻度锚定全图坐标。灰度和边缘二选一，可以叠加网格。`--context 24` 向四周各扩 24 个原图像素，到原图边缘截断。标准输出给出实际取到的区域。原图放大采用最近邻，便于看清源像素。批量输出会在写入前检查同名文件，包含自动生成的辅助图。macOS 按目标卷的大小写规则和 Unicode 等价名称检查。
 
 带 `--region` 的 render 以整图坐标、像素网格、蒙版和图层顺序绘制选区。选区边界独立取整，支持非整数倍率。`--context` 先按原图像素扩展区域。在折射或模糊跨过裁片边缘时，用整图对应位置检查取样余量和接缝。每张输出的尺寸上限为单边 16,384 像素与总计 6,400 万像素，整图超过该上限时仍可按相同倍率输出尺寸允许的裁片。
 
@@ -105,28 +109,29 @@ ref、render 均支持成对重复 `--region` 和 `--out`。一次 render 中的
 
 ## 质量评估与测试
 
-`ink.py`、`review.py`、`elements.py` 分别提供墨线比对、沿笔路测量与分层图元统计，随 CLI 评估运行时分发。测量测试使用合成图形。[Python 依赖](../quality/requirements.txt) / [测量测试](../quality/test_ink.py)
+`ref`、`compare` 和 `diagnose` 的实现位于 [renderer/gpu/src/analysis/](../../renderer/gpu/src/analysis/)。开发时可用 [命令行回归](../tests/test_cli.py) 检查构建后的本机程序。需要绘制画稿的用例依赖硬件 GPU。
 
-在工作区根目录运行通用测量测试：
+`app/cli/` 和 `app/quality/` 中的 Python 评估模块保留给开发者做跨版本对照。第一条测试命令通过 `app/cli/bin/` 中的启动器调用原生 CLI，第二条只检查 [Python 参考实现](../quality/test_ink.py)。请在安装了[测试依赖](../quality/requirements.txt)的开发环境中，从仓库根目录运行。
 
 ```powershell
+$ErrorActionPreference = 'Stop'
+python -B -m unittest discover -s app/tests -p 'test_cli.py'
+if ($LASTEXITCODE -ne 0) { throw 'CLI 回归失败' }
 python -B -m unittest discover -s app/quality -p 'test_*.py'
+if ($LASTEXITCODE -ne 0) { throw '参考实现回归失败' }
 ```
 
 ## 运行环境
 
-独立 skill 的 `bin/nibelle.cmd`（Windows）和 `bin/nibelle`（macOS/Linux）按自身位置查找本机程序。`render`、`inspect` 直接运行原生程序。`ref`、`compare`、`diagnose` 按需解开本平台的 Python 和评估库。所有画稿绘制使用硬件 GPU。设备不可用时渲染返回错误。参考图裁片、静态检查和已有 PNG 的比较可独立执行。
+解压后保留完整的 `nibelle/`。各平台的原生 CLI 已内置渲染引擎与图像分析功能，首次运行无需联网，无需安装 Python、Rust 或浏览器。Windows x64 可用 `bin/nibelle.cmd`，从 PowerShell 或其他程序调用时建议直接运行 `bin/windows-x64/nibelle.exe`，避免命令解释器展开文件名里的 `%变量%`。macOS 和 Linux 的 x64、ARM64 使用 `bin/nibelle`。
 
-`diagnose` 使用 NumPy 和 SciPy。`compare --ink`、`--routes` 以及专项评估脚本的依赖也在同一清单内。在开发工作区使用 Python 脚本运行图像分析时，Windows 入口优先使用已激活的 Python，其次使用 `app/.venv`。可在项目根目录创建开发环境。
+`ref`、纯位图 `compare`、静态检查和不带预览的打包可以在没有 GPU 的环境运行。`render`、`diagnose` 和需要绘制当前稿或上轮矢量稿的 `compare` 使用硬件 GPU。设备不可用时，绘制命令会报错。
 
-```powershell
-python -m venv app/.venv
-& ./app/.venv/Scripts/python.exe -m pip install -r app/quality/requirements.txt
-```
+在源码目录中，`app/nibelle.ps1` 将参数直接转发给本机 CLI。`python app/nibelle.py` 保留为旧脚本的兼容入口，同样转发到本机程序。原有 `app/render_png.cjs` 位置参数接口继续可用。
 
-从项目根目录运行 `python renderer/build.py --native`，将原生程序、启动器、`nibelle.pyz` 和第三方声明写入 `app/cli/` 与 `nibelle/` 的分发目录。暂存已有程序时用 `python renderer/build.py --binary <可执行文件>`，省略 `--target` 时按本机平台放置。跨平台程序需用 `--target` 指定它的 Rust 目标。传入程序前应确认其中的构建机路径已脱敏。各平台可选的 `analysis.zip` 由独立脚本打包。 [平台运行时打包](../../renderer/package_runtimes.py)
+本机开发时，在仓库根目录运行 `python -B renderer/build.py --native`，更新 `app/cli/` 与 `nibelle/` 中的本机程序、启动器和第三方声明。若已编译好可执行文件，可运行 `python -B renderer/build.py --binary <可执行文件>`。省略 `--target` 时按本机平台放置，跨平台程序需用 `--target` 指定 Rust 目标。传入程序前应确认构建机路径已脱敏。
 
-原有 `render_png.cjs` 位置参数接口继续可用。
+原生依赖变化后，先运行 `python -B renderer/notices.py`，按五个原生目标更新 [CLI 第三方声明](THIRD-PARTY.txt)。原生构建会将这份声明和项目许可证复制到 `nibelle/`。
 
 ## 笔刷轮廓导出
 
@@ -185,35 +190,47 @@ node --test app/brush-renderer.test.cjs
 
 ## 五平台原生构建
 
-### 在 Windows 工具链中复建
+### 发布版本
 
-从工作区根目录用 PowerShell 7 运行。构建机实测 Python 3.13.7、独立 Rust/Cargo 1.100.1 GNU。工具根目录默认为 `%TEMP%/nibelle-engine-dev`，可用 `--kit` 指定。2026-12-19 构建使用的 [Cargo.lock](../../renderer/gpu/Cargo.lock) SHA-256 为 `bb1bca05783a250f98f6a319d72257856071ef3165286559106bc1b1e35b3a8d`。
+升级时只改 [Cargo.toml](../../renderer/gpu/Cargo.toml) 中 `[package]` 下的 `version`。CLI 编译时读取该值。构建和打包脚本自动同步 `Cargo.lock` 中的当前包、`app/package.json`、`app/package-lock.json`、Studio「关于」和 `SKILL.md` 的 `metadata.version`。升级后需重新编译五个平台的 CLI。
+
+单独运行 `python -B renderer/release_version.py` 可同步版本并查看 Git 标签 `v<版本>` 和 Release 标题 `Nibelle v<版本>`，无需编译。加 `--check` 只检查版本是否一致。脚本不会创建标签或发布到 GitHub。
+
+### 制作五平台 Skill 包
+
+从源码制作发布包需要一台 Windows x64 构建机、Python 3.11.4 或更高版本（含 pip）、rustup 和一份从 Xcode 取得的 macOS SDK。以下命令在仓库根目录用 PowerShell 7 运行。将示例中的工具目录和 SDK 路径换成实际位置，工具目录尽量用较短的英文路径。
 
 ```powershell
 $ErrorActionPreference = 'Stop'
-python -B renderer/build_native.py prepare
-if ($LASTEXITCODE -ne 0) { throw '五平台预热失败' }
-python -B renderer/build_native.py build
-if ($LASTEXITCODE -ne 0) { throw '原生构建失败' }
+$kit = 'D:\build\nibelle'
+$sdk = 'D:\sdk\MacOSX12.3.sdk'
+$dest = 'D:\build\releases'
+python -B renderer/package_release.py --build --setup --kit $kit --sdk $sdk --out-dir $dest
+if ($LASTEXITCODE -ne 0) { throw 'Skill 构建或打包失败' }
 ```
 
-`prepare` 从现有 Cargo 索引和 crate 归档重建私有注册表，在 `native-release/` 下以项目锁文件和 release 配置链接五份 wgpu 探针，执行 Windows 探针。`build` 用 `cargo build --frozen --release` 构建 CLI，输出到 `native-release/target/<triple>/release/`。发布时运行 `python -B renderer/build_native.py build --stage`，构建并核验全部候选后更新两处分发目录的平台程序、启动器、Python 评估工具和第三方声明。该流程与离线 Studio 构建独立。
+首次加 `--setup`，脚本在工具目录内准备 Rust GNU、五个目标的标准库、Zig 0.14.1 及 [Cargo.lock](../../renderer/gpu/Cargo.lock) 锁定的依赖。它使用 PATH 中的 rustup，也可从工具目录的 `bootstrap/rustup.exe` 启动。SDK 需自行提供。可通过 `SDKROOT` 指定，或在工具目录下放置一份 `MacOSX*.sdk`。工具目录可用 `NIBELLE_KIT` 指定，默认在 `%TEMP%/nibelle-engine-dev`。
 
-构建脚本通过 `CARGO_ENCODED_RUSTFLAGS` 将路径重映射传给 Cargo。额外的 Rust 参数可以通过 `RUSTFLAGS` 或 `CARGO_ENCODED_RUSTFLAGS` 传入。发布时检查实际生成的程序是否仍含构建机路径。
+- 工具和依赖已齐备时，去掉 `--setup` 即可离线构建。脚本运行 `cargo build --frozen --release`，校验五份程序，执行 Windows CLI，更新 `nibelle/` 和 `app/cli/` 中的平台程序、启动器与许可声明，再生成一个 ZIP。只需要单独核验工具链时，可用 `python -B renderer/build_native.py prepare --kit $kit --sdk $sdk` 链接五个平台的 wgpu 和 FreeType 探针。
+- 只修改 Skill 说明或示例且版本未变时，可运行 `python -B renderer/package_release.py --out-dir $dest` 复用已有的五个平台程序。默认从 `nibelle/bin/` 读取程序，`--bin-dir` 可指定其他平台目录的父目录。新增分发文件时同步更新[打包清单](../../renderer/package_release.py)。
+- 原生 CLI 的 `--version` 显示版本及源码指纹，`-V` 只显示版本。指纹覆盖原生 Rust 源码、着色器、字库、画笔定义、Cargo 清单和锁文件。混入旧程序或直接运行 Cargo 编译的无指纹程序时，打包会失败并保留已有 ZIP。
 
-- Windows 使用 `rustup-home/toolchains/stable-x86_64-pc-windows-gnu` 及 `ucrt64/bin`。
-- Linux 使用 `zig-tools/ziglang/zig.exe` 0.14.1 及其 glibc 2.28 目标库。[链接适配器](../../renderer/zig_link.py) 缩短 LTO 对象路径，并在 ARM64 上用 Zig 的 ELF LLD 执行 Rust 指定的 Cortex-A53 843419 勘误修复。
-- macOS 使用 `MacOSX12.3.sdk`、Rust 自带的 Darwin LLD 及 `darwin-link.exe` 响应文件适配器。链接器生成 ad hoc 签名。
-- 同一工具根下另有 cargo-zigbuild 0.24.1、wasm32 标准库和 wasm-bindgen 0.2.105。这套原生构建使用上述 Zig、Darwin LLD 和本机 GNU 工具。
+输出文件名为 `Nibelle-Skill-v<版本>.zip`，省略 `--out-dir $dest` 时写入当前目录。也可改用 `--out` 指定完整文件路径。沿用上述文件名格式时，版本号必须与当前发布版本一致。
 
-### 2026-12-19 校验值
+ZIP 顶层只有 `nibelle/`，含 Skill、指南、素材、练习、许可声明、启动器和五个内置渲染引擎的原生程序。脚本按清单写入，复查压缩包的内容和执行权限，最后输出 SHA-256。
+
+### 构建与校验记录
+
+2026-12-21 使用 Python 3.13.7、Rust/Cargo GNU 1.100.1、Zig 0.14.1 和 macOS 12.3 SDK。[Cargo.lock](../../renderer/gpu/Cargo.lock) 的 SHA-256 为 `4a664e263211818e0e11fe7257a2ef1fba4e37b713379c759957fdb011430639`。
+
+五个平台都以 Zig 编译并静态链接 FreeType。Windows 由 Rust GNU 自带的 dlltool 配合 Zig 汇编，macOS 由 Rust 自带的 Darwin LLD 链接。[链接适配器](../../renderer/zig_link.py) 处理 macOS 和 Linux 的响应文件，并为 Linux ARM64 应用 Cortex-A53 843419 勘误修复。
 
 在独立目录构建五个目标，校验格式、架构和 macOS ad hoc 签名，再将平台程序同步到两处分发目录。逐个扫描程序的本机路径并核对两份副本的 SHA-256。两个 Linux 目标的最高 glibc 符号版本为 2.28。Windows 在硬件 Vulkan 上跑通 CLI 回归和独立 skill 的离线评估。macOS 和 Linux 完成交叉构建与文件校验。
 
 | 平台 | SHA-256 |
 | --- | --- |
-| Windows x64 | `8b51e9def06a90bee3103d489056962cfc53651e8bed40a18167dce43d35393d` |
-| macOS x64 | `4bac39bae83649c3a75e15a8ac099cdcbcd19fd5ac0cfdde2645173cec504fe5` |
-| macOS ARM64 | `52dc30cf2a34597e14b6ace968a1b153ea6fbeae035cda652251615881162aef` |
-| Linux x64 | `9fd8f02bdd6718b4dab277c50ccfd5b0ec8899885135bd5b76d09549a4143d85` |
-| Linux ARM64 | `de4cbf7beb77fe4a9a96291a0f67d6807822c7a81d3cfa36718d89c19902ca53` |
+| Windows x64 | `9988bb3b4918affc740f43556177621f5040001f00e5dfbdae338339d26004a5` |
+| macOS x64 | `e23db608dcbea2762e9f612b93d58ff0f0e9d6dcea1c490ef86545fa5715e8cb` |
+| macOS ARM64 | `0426c5e96660b77f346530ba08f68bd05606ec9c261b61a2474cbe6884c89131` |
+| Linux x64 | `67aeec6979a048118e67c4232758416d5ff7074cc4a45e263a63e8021f849e4a` |
+| Linux ARM64 | `477691305f6667c2a4e06b5844b36fa529912e06a0c920ac7a71fc707fd6199d` |

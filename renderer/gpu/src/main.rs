@@ -1,7 +1,8 @@
 #[cfg(not(target_arch = "wasm32"))]
-mod payload;
+mod analysis;
 #[cfg(not(target_arch = "wasm32"))]
 mod native {
+    use crate::analysis;
     use clap::{ArgAction, Parser, Subcommand};
     use nibelle_engine::{
         output::{write_png, Output, Selection},
@@ -19,8 +20,10 @@ mod native {
     #[derive(Parser)]
     #[command(
         name = "nibelle",
+        version,
+        long_version = option_env!("NIBELLE_BUILD_ID").unwrap_or(env!("CARGO_PKG_VERSION")),
         about = "Nibelle CLI",
-        after_help = "图像评估命令：ref（参考裁片）、compare（对照与指标）、diagnose（笔路测量）。子命令支持 --help。"
+        after_help = "子命令支持 --help。"
     )]
     struct Cli {
         #[command(subcommand)]
@@ -40,6 +43,13 @@ mod native {
     }
     #[derive(Subcommand)]
     enum Command {
+        /// 裁切原图，按需另存网格、灰度或边缘图
+        #[command(name = "ref")]
+        Reference(analysis::Reference),
+        /// 比较参考图、当前稿和可选的上轮稿
+        Compare(analysis::Compare),
+        /// 在同一裁片按 ID 诊断开放笔迹
+        Diagnose(analysis::Diagnose),
         Capabilities {
             #[arg(long)]
             json: bool,
@@ -163,7 +173,7 @@ mod native {
     fn transparent() -> String {
         "transparent".into()
     }
-    fn background(s: &str) -> Result<Option<[u8; 3]>, String> {
+    pub(super) fn background(s: &str) -> Result<Option<[u8; 3]>, String> {
         if s == "transparent" {
             return Ok(None);
         }
@@ -193,6 +203,81 @@ mod native {
             checked_target(parent)?.join(path.file_name().ok_or("无效的输出文件名")?)
         })
     }
+    #[cfg(target_os = "macos")]
+    fn macos_output_key(path: &Path) -> Result<PathBuf, String> {
+        use core_foundation::{
+            base::TCFType,
+            string::{
+                kCFCompareCaseInsensitive, kCFStringNormalizationFormD, CFString,
+                CFStringCreateMutableCopy, CFStringFold, CFStringNormalize,
+            },
+        };
+        use std::{ffi::CString, os::unix::ffi::OsStrExt, ptr};
+
+        // The canonical prefix may cross mount points. Only fold the suffix on this volume.
+        let dir = path
+            .ancestors()
+            .skip(1)
+            .find(|p| p.is_dir())
+            .ok_or("无效的输出路径")?;
+        let name = CString::new(dir.as_os_str().as_bytes()).map_err(|e| e.to_string())?;
+        // SAFETY: name owns the NUL-terminated path for the duration of the query.
+        let sensitive = unsafe { libc::pathconf(name.as_ptr(), libc::_PC_CASE_SENSITIVE) } == 1;
+        let suffix = path.strip_prefix(dir).unwrap().to_string_lossy();
+        let source = CFString::new(&suffix);
+        // SAFETY: mutate only our private copy, then transfer its ownership to CFString.
+        let key = unsafe {
+            let copy = CFStringCreateMutableCopy(ptr::null(), 0, source.as_concrete_TypeRef());
+            if copy.is_null() {
+                return Err("无法规范化输出路径".into());
+            }
+            // APFS treats canonically equivalent names as equal even on case-sensitive volumes.
+            CFStringNormalize(copy, kCFStringNormalizationFormD);
+            if !sensitive {
+                // Unicode canonical caseless matching uses NFD before and after folding.
+                CFStringFold(copy, kCFCompareCaseInsensitive, ptr::null());
+                CFStringNormalize(copy, kCFStringNormalizationFormD);
+            }
+            CFString::wrap_under_create_rule(copy)
+        };
+        Ok(dir.join(key.to_string()))
+    }
+    // Check the entire batch (including generated guides) before creating any files.
+    pub(super) fn validate_outputs<'a>(
+        paths: impl IntoIterator<Item = &'a Path>,
+        inputs: &[&Path],
+    ) -> Result<(), String> {
+        let mut seen = Vec::<PathBuf>::new();
+        for file in paths {
+            let dst = checked_target(file)?;
+            if dst.ancestors().skip(1).any(|a| a.exists() && !a.is_dir()) {
+                return Err(format!("输出父路径不是目录：{}", file.display()));
+            }
+            for src in inputs {
+                if dst == checked_target(src)?
+                    || (file.exists()
+                        && same_file::is_same_file(file, src).map_err(|e| e.to_string())?)
+                {
+                    return Err(format!("输出与输入重合：{}", file.display()));
+                }
+            }
+            // Missing path components retain their spelling after canonicalization.
+            // Fold case for comparison only, never for the actual output path.
+            #[cfg(windows)]
+            let dst = PathBuf::from(dst.to_string_lossy().to_lowercase());
+            #[cfg(target_os = "macos")]
+            let dst = macos_output_key(&dst)?;
+            if file.is_dir()
+                || seen
+                    .iter()
+                    .any(|p| p.starts_with(&dst) || dst.starts_with(p))
+            {
+                return Err(format!("重复输出或输出是目录：{}", file.display()));
+            }
+            seen.push(dst);
+        }
+        Ok(())
+    }
     async fn job(gpu: Option<&Renderer>, j: Job) -> Result<Value, String> {
         let artwork = Artwork::open(&j.source)?;
         let source = fs::canonicalize(&j.source).map_err(|e| e.to_string())?;
@@ -216,24 +301,9 @@ mod native {
         if regions.len() != outputs.len() || regions.is_empty() {
             return Err("每个选区需要一个输出文件".into());
         }
-        let mut seen = vec![];
+        validate_outputs(outputs.iter().map(PathBuf::as_path), &[&source])?;
         for out in &outputs {
             artwork.protect(&source, out)?;
-            let path = checked_target(out)?;
-            if path == source
-                || (out.exists()
-                    && same_file::is_same_file(out, &source).map_err(|e| e.to_string())?)
-                || out.is_dir()
-                || seen
-                    .iter()
-                    .any(|p: &PathBuf| p.starts_with(&path) || path.starts_with(p))
-            {
-                return Err(format!(
-                    "输出路径重复、与输入重合或为目录：{}",
-                    out.display()
-                ));
-            }
-            seen.push(path);
         }
         let mut selection = j.selection;
         let mut bypass = j.bypass;
@@ -325,7 +395,7 @@ mod native {
             Ok(Value::Array(rows))
         }
     }
-    async fn open_gpu() -> Result<Renderer, String> {
+    pub(super) async fn open_gpu() -> Result<Renderer, String> {
         if matches!(
             std::env::var("NIBELLE_TEST_BACKEND").as_deref(),
             Ok("none" | "canvas")
@@ -344,7 +414,7 @@ mod native {
         write_png(&mut bytes, scene, &gpu, &Default::default(), &window, None).await?;
         Ok(bytes)
     }
-    fn atomic(out: &Path, bytes: &[u8]) -> Result<(), String> {
+    pub(super) fn atomic(out: &Path, bytes: &[u8]) -> Result<(), String> {
         let path = absolute(out)?;
         let dir = path.parent().ok_or("缺少输出目录")?;
         fs::create_dir_all(dir).map_err(|e| e.to_string())?;
@@ -353,10 +423,12 @@ mod native {
         tmp.persist(out).map_err(|e| e.to_string())?;
         Ok(())
     }
-    async fn execute() -> Result<(), (i32, String)> {
-        let cli = Cli::parse();
-        let direct = matches!(cli.command, Command::Render { .. });
-        let jobs = match cli.command {
+    async fn execute(command: Command) -> Result<(), (i32, String)> {
+        let direct = matches!(command, Command::Render { .. });
+        let jobs = match command {
+            Command::Reference(args) => return args.run().map_err(|e| (1, e)),
+            Command::Compare(args) => return args.run().await.map_err(|e| (1, e)),
+            Command::Diagnose(args) => return args.run().await.map_err(|e| (1, e)),
             Command::Capabilities { .. } => {
                 println!(
                     "{}",
@@ -621,52 +693,16 @@ mod native {
         );
         Ok(())
     }
-    fn auxiliary() -> Result<i32, String> {
-        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        let arch = exe.parent().ok_or("无效 CLI 路径")?;
-        let root = arch
-            .parent()
-            .and_then(Path::parent)
-            .ok_or("无效 skill 路径")?;
-        let script = root.join("runtime/nibelle.pyz");
-        let payload = super::payload::open(arch, "analysis")?;
-        let bundled = payload.as_ref().map(|d| {
-            d.path().join(if cfg!(windows) {
-                "python/python.exe"
-            } else {
-                "python/bin/python3.11"
-            })
-        });
-        let python = bundled.unwrap_or_else(|| {
-            if cfg!(windows) {
-                "python".into()
-            } else {
-                "python3".into()
-            }
-        });
-        let status = std::process::Command::new(python)
-            .args(["-I", "-B"])
-            .arg(script)
-            .args(std::env::args_os().skip(1))
-            .status()
-            .map_err(|e| format!("无法运行本地评估工具：{e}"))?;
-        Ok(status.code().unwrap_or(1))
-    }
     pub fn main() {
-        if std::env::args()
-            .nth(1)
-            .is_some_and(|s| matches!(s.as_str(), "ref" | "compare" | "diagnose"))
-        {
-            match auxiliary() {
-                Ok(code) => std::process::exit(code),
-                Err(e) => {
-                    eprintln!("{e}");
-                    std::process::exit(1)
-                }
-            }
-        }
-        if let Err((exit, msg)) = pollster::block_on(execute()) {
-            if std::env::args_os().any(|a| a == "--json") {
+        let command = Cli::parse().command;
+        let analysis = matches!(
+            command,
+            Command::Reference(_) | Command::Compare(_) | Command::Diagnose(_)
+        );
+        if let Err((exit, msg)) = pollster::block_on(execute(command)) {
+            if analysis {
+                eprintln!("nibelle: {msg}");
+            } else if std::env::args_os().any(|a| a == "--json") {
                 let mut row = json!({"ok":false,"code":if exit==75{"GPU_UNAVAILABLE"}else{"ARTWORK_ERROR"},"message":msg});
                 if let Some(loc) = msg.split_whitespace().find(|s| s.contains(".wgsl:")) {
                     let parts = loc

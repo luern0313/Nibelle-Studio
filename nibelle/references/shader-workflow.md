@@ -111,7 +111,7 @@
 
 ```powershell
 $ErrorActionPreference = 'Stop'
-$nib = (Resolve-Path './nibelle/bin/nibelle.cmd').Path
+$nib = (Resolve-Path -LiteralPath './nibelle/bin/windows-x64/nibelle.exe').Path
 $draft = (Resolve-Path './nibelle/assets/shader-study').Path
 $review = Join-Path ([IO.Path]::GetTempPath()) ('shader-study-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $review | Out-Null

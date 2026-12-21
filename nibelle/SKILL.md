@@ -1,6 +1,9 @@
 ---
 name: nibelle
 description: 用 Nibelle 创作可编辑的分层矢量画稿，按文字从空白起稿、按参考图临摹，或修改已有的 .nibl 作品。适用于需要独立图层、可调画笔或 Shader 的绘画任务。
+metadata:
+  author: luern0313
+  version: "0.1.0"
 ---
 
 # 用 Nibelle 绘画
@@ -17,7 +20,7 @@ description: 用 Nibelle 创作可编辑的分层矢量画稿，按文字从空�
 
 ## 准备画稿
 
-以本 Skill 所在目录为根，按完整路径调用 Windows 的 `bin/nibelle.cmd` 或 macOS、Linux 的 `bin/nibelle`。下文省略启动器。把 `scene.svg` 和它引用的资源放在临时草稿目录，渲染、试片和打包输出放在目录外，与原图和已有作品分开。[文件放在哪里](references/review-loop.md#文件放在哪里)
+以本 Skill 所在目录为根，按完整路径调用内置 CLI。Windows x64 直接运行 `bin/windows-x64/nibelle.exe`，macOS 和 Linux 运行 `bin/nibelle`。下文省略启动器。把 `scene.svg` 和它引用的资源放在临时草稿目录，渲染、试片和打包输出放在目录外，与原图和已有作品分开。[文件放在哪里](references/review-loop.md#文件放在哪里)
 
 用可编辑的笔路、色面和效果构成画面。可用程序辅助测量、取色、裁片和共用曲线。禁止使用生图模型、现成的图片转 SVG 工具、嵌入原图或逐像素铺块。禁止把连续明暗或色彩按亮度、颜色分档拟合。保留有意的硬影、平涂和分笔。
 

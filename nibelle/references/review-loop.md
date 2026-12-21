@@ -6,7 +6,7 @@
 
 保留用户的原图和已有画稿。临时工作目录下单建草稿目录，只放 `scene.svg` 及其引用的资源。试片、分件、各轮全图、等宽副本和候选包都放在草稿目录外。验收通过前保留可继续修改的草稿。
 
-在临时工作目录中执行命令，按实际加载的 Skill 目录拼出启动器的完整路径。Windows 用 `bin/nibelle.cmd`，macOS 和 Linux 用 `bin/nibelle`。下文省略启动器。
+在临时工作目录中执行命令，按[准备画稿](../SKILL.md#准备画稿)所列的相对路径找到内置 CLI。下文省略启动器。
 
 默认将通过验收的 `.nibl` 和从该包渲染的 PNG 放入交付目录，用户另有要求时按要求交付。做过对照时保留必要的最终复核依据，包括用过的主体蒙版。用户需要对照或复盘时，选取能说明取舍的图和读数一并交付。核实文件对应后，仅清理本次临时文件。
 
@@ -97,7 +97,7 @@ compare 改前.png 候选.nibl --previous 改前.png --region X Y 宽 高 --out 
 
 ```powershell
 $ErrorActionPreference = 'Stop'
-$nib = (Resolve-Path -LiteralPath '.\nibelle\bin\nibelle.cmd').Path
+$nib = (Resolve-Path -LiteralPath '.\nibelle\bin\windows-x64\nibelle.exe').Path
 $art = '.\nibelle\assets\fringe-study.svg'
 $work = Join-Path ([System.IO.Path]::GetTempPath()) ('nibelle-fringe-review-' + [guid]::NewGuid().ToString('N'))
 $reference = Join-Path $work 'reference.png'
@@ -129,7 +129,9 @@ Write-Output $work
 
 该笔属于前发下缘。先沿填色剪影看主弧如何经过眼睑上方，再看它怎样收向发尖。[漂线练习](../scripts/fringe-drift.ps1)在临时副本里只改变这一笔的两个控制柄长度。两稿的起止点、端点切向、笔刷、压力和底色均相同，发缘各用一段三次贝塞尔曲线。漂线稿的中段向下偏约 8 个原图像素，靠到了眼睑附近。两稿的线各自看起来都光滑，只有原来的主弧贴合发色下缘。[实测叠色与等宽对照，2×](../assets/fringe-drift-review.png)
 
-沿用上面的工作目录和 CLI 入口运行。脚本最后输出本次对照所在的临时目录。
+可直接在临时目录复制两份样稿。一份保留原样，另一份仅把 `lock-lower-edge` 路径的 `C30 28 59 50` 改为 `C54.75 55.5 34.5 44`，保留终点。把原样稿渲染为 `reference.png`，用 `compare reference.png drift.svg --region 6 4 108 64 --ink --out diagnose` 核对改后的 `drift.svg`。在各自副本中将该笔改为同色 1 px 普通描边，独显后比较两幅 PNG，再恢复原弧，用 `--previous drift.svg` 检查修正效果。
+
+使用 PowerShell 时也可以沿用上面的工作目录和 CLI 入口运行脚本。脚本最后输出本次对照所在的临时目录。
 
 ```powershell
 & '.\nibelle\scripts\fringe-drift.ps1' -Nib $nib

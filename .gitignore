@@ -8,6 +8,7 @@ __pycache__/
 /app/tests/nibelle-workspace-test-*/
 
 # 平台构建产物，保留 bin 根目录的启动脚本
+/Nibelle-Skill-v*.zip
 /app/cli/bin/windows-*/
 /app/cli/bin/linux-*/
 /app/cli/bin/macos-*/
@@ -15,9 +16,6 @@ __pycache__/
 /nibelle/bin/linux-*/
 /nibelle/bin/macos-*/
 
-# Python 评估工具和离线依赖包
-/app/cli/runtime/nibelle.pyz
-/nibelle/runtime/nibelle.pyz
-/app/cli/runtime/*/analysis.zip
-/nibelle/runtime/*/analysis.zip
-/nibelle/runtime/*/analysis.zip.tmp
+# 旧版构建残留不参与分发
+/app/cli/runtime/
+/nibelle/runtime/

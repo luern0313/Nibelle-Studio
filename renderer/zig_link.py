@@ -1,4 +1,4 @@
-"""为 Windows 上的 Rust GNU / Zig 链接缩短 LTO 对象路径。由 build_native.py 调用。"""
+"""在 Windows 上适配 Rust 交给 Zig 和 Darwin LLD 的链接参数。由 build_native.py 调用。"""
 import os
 from pathlib import Path
 import shlex
@@ -9,8 +9,20 @@ import tarfile
 from tempfile import TemporaryDirectory
 
 
-def main():
-    target, *args = sys.argv[1:]
+def link_macos(args):
+    # rustc 为 Darwin 逐行给参数加双引号。LLD 按 POSIX 规则解读反斜杠，
+    # 仅在响应文件中转换路径分隔符，保留 rustc 传入的 -flavor darwin 和签名参数。
+    with TemporaryDirectory() as tmp:
+        for index, arg in enumerate(args):
+            if arg.startswith("@"):
+                response = Path(tmp) / f"{index}.rsp"
+                content = Path(arg[1:]).read_text(encoding="utf-8")
+                response.write_text(content.replace("\\", "/"), encoding="utf-8")
+                args[index] = "@" + str(response)
+        return subprocess.run([os.environ["NIBELLE_LLD"], *args]).returncode
+
+
+def link_linux(target, args):
     inputs = []
     for arg in args:
         if arg.startswith("@"):
@@ -53,4 +65,5 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    target, *args = sys.argv[1:]
+    sys.exit(link_macos(args) if target.endswith("-macos") else link_linux(target, args))
