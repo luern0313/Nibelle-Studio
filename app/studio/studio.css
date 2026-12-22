@@ -1,5 +1,9 @@
 :root{color-scheme:light;--head-height:56px;--warning:#a7361e;--ink:#242824;--sub:#6c7069;--edge:#dedfd9;--paper:#fcfcf9;--accent:#ad593f;font:14px/1.5 Inter,"Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;color:var(--ink);background:var(--paper)}
-*{box-sizing:border-box}body{margin:0;height:100dvh;min-height:320px;display:flex;flex-direction:column}button,select{font:inherit;color:inherit}button{cursor:pointer;border:1px solid var(--edge);background:#fff;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:7px 13px;font-weight:500}button:hover{background:#f1f1ed}button:focus-visible,select:focus-visible,#stage:focus-visible{outline:2px solid #b76d53;outline-offset:-2px}button:disabled{opacity:.45;cursor:default}.primary{background:#292e29;color:white;border-color:#292e29}.primary:hover{background:#434940}
+*{box-sizing:border-box}
+body{margin:0;height:100dvh;min-height:320px;display:flex;flex-direction:column}
+body,dialog{-webkit-user-select:none;user-select:none}
+:where(input[type=text],input[type=search]){-webkit-user-select:text;user-select:text}
+button,select{font:inherit;color:inherit}button{cursor:pointer;border:1px solid var(--edge);background:#fff;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:7px 13px;font-weight:500}button:hover{background:#f1f1ed}button:focus-visible,select:focus-visible,#stage:focus-visible{outline:2px solid #b76d53;outline-offset:-2px}button:disabled{opacity:.45;cursor:default}.primary{background:#292e29;color:white;border-color:#292e29}.primary:hover{background:#434940}
 .head{display:flex;justify-content:space-between;align-items:center;height:var(--head-height);flex:none;padding:0 20px;border-bottom:1px solid var(--edge);white-space:nowrap}
 .brand,.actions,.status,.zoombar,.dialoghead,.about-brand{display:flex;align-items:center}
 .brand,.actions{gap:9px}
@@ -90,7 +94,7 @@ dialog{width:min(350px,90vw);border:1px solid var(--edge);border-radius:14px;pad
 #nav[inert] #focusbox{display:none}
 #layerPanel[inert] .lp-tools{opacity:.45}
 #stage:has(#emptyState:not([hidden])){
-  cursor:default;user-select:text;
+  cursor:default;
   background:radial-gradient(ellipse at center,#fcfcf9 16%,transparent 85%),
     radial-gradient(#d4d6ce .8px,transparent 1px) 0 0 / 16px 16px #f5f5ef;
 }
