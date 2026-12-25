@@ -1,6 +1,12 @@
 :root{color-scheme:light;--head-height:56px;--warning:#a7361e;--ink:#242824;--sub:#6c7069;--edge:#dedfd9;--paper:#fcfcf9;--accent:#ad593f;font:14px/1.5 Inter,"Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;color:var(--ink);background:var(--paper)}
+:root{
+  --toy-top:0px;--toy-right:0px;--toy-bottom:0px;--toy-left:0px;
+  --safe-insets:var(--toy-top) var(--toy-right) var(--toy-bottom) var(--toy-left);
+  --safe-width:calc(100vw - var(--toy-left) - var(--toy-right));
+  --safe-height:calc(100dvh - var(--toy-top) - var(--toy-bottom));
+}
 *{box-sizing:border-box}
-body{margin:0;height:100dvh;min-height:320px;display:flex;flex-direction:column}
+body{margin:0;padding:var(--safe-insets);height:100dvh;min-height:320px;display:flex;flex-direction:column}
 body,dialog{-webkit-user-select:none;user-select:none}
 :where(input[type=text],input[type=search]){-webkit-user-select:text;user-select:text}
 button,select{font:inherit;color:inherit}button{cursor:pointer;border:1px solid var(--edge);background:#fff;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:7px 13px;font-weight:500}button:where(:enabled):hover{background:#f1f1ed}button:focus-visible,select:focus-visible,#stage:focus-visible{outline:2px solid #b76d53;outline-offset:-2px}button:disabled{opacity:.45;cursor:default}.primary{background:#292e29;color:white;border-color:#292e29}.primary:where(:enabled):hover{background:#434940}
@@ -21,7 +27,9 @@ button,select{font:inherit;color:inherit}button{cursor:pointer;border:1px solid 
 .tools{position:relative;height:56px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 17px;border-top:1px solid var(--edge);gap:8px}.status{gap:8px;color:var(--sub);font-size:12px}.status b{width:7px;height:7px;border-radius:50%;background:#739579}.zoombar{position:absolute;left:50%;transform:translateX(-50%);gap:1px;background:#f3f3ef;border-radius:7px;padding:2px}.zoombar button{border:0;padding:4px 9px;background:transparent;height:30px;font-size:12px}.zoombar button:where(:enabled):hover{background:#e2e4dc}.zoombar .icon{width:30px}.zoombar #zoom{min-width:56px;font-variant-numeric:tabular-nums}.rule{width:1px;height:16px;background:#cccec6;margin:0 3px}
 aside{position:relative;flex:none;border-left:1px solid var(--edge);background:var(--paper);overflow:auto}.sidehead,.sideblock{padding:18px 21px}.sidehead{height:47px;display:flex;align-items:center;justify-content:space-between;padding-right:13px;border-bottom:1px solid var(--edge)}h2,h3,p,ul,dl,dd{margin:0}h2{font-size:15px}h3{font-size:13px;font-weight:650;margin-bottom:12px}.sideblock+.sideblock{border-top:1px solid var(--edge)}#nav{height:115px;position:relative;background:#e8e8e0;overflow:hidden;outline:1px solid #0001;outline-offset:-1px}#mini{position:absolute;cursor:crosshair}#focusbox{position:absolute;left:0;top:0;border:1px solid #a96546;pointer-events:none;box-shadow:0 0 0 1000px #30362e1c}dl>div{display:flex;justify-content:space-between;align-items:center;gap:8px}dl>div+div{margin-top:9px}dt{color:var(--sub);font-size:12px}dd{font-size:12px;font-variant-numeric:tabular-nums;font-family:"Segoe UI",sans-serif}
 dialog{width:min(350px,90vw);border:1px solid var(--edge);border-radius:14px;padding:23px;color:var(--ink);box-shadow:0 16px 80px #0002}dialog::backdrop{background:#252b2440}dialog form{display:grid;gap:12px}.dialoghead{justify-content:space-between;margin-bottom:4px}dialog label,dialog p{font-size:13px;color:var(--sub)}dialog select{padding:9px 12px;border:1px solid var(--edge);border-radius:6px;background:#f8f8f4}dialog .primary{margin-top:6px}[hidden]{display:none!important}
-#aboutDialog{--inset:24px;width:min(432px,calc(100% - 32px));max-width:none;max-height:calc(100dvh - 24px);padding:0;border-radius:0;overscroll-behavior:contain}
+/* Modal dialogs are positioned against the viewport, outside the body layout. */
+#aboutDialog,#exportDialog{inset:var(--safe-insets);max-width:calc(var(--safe-width) - 24px);max-height:calc(var(--safe-height) - 24px);overflow:auto;overscroll-behavior:contain}
+#aboutDialog{--inset:24px;width:min(432px,calc(var(--safe-width) - 32px));padding:0;border-radius:0}
 .about-body{padding:var(--inset)}
 .about-brand{gap:14px}
 .about-brand h2{font-size:23px}
@@ -56,7 +64,8 @@ dialog{width:min(350px,90vw);border:1px solid var(--edge);border-radius:14px;pad
   .actions{gap:5px}
   .actions button{height:32px;padding:0 9px;font-size:12px}
   .actions .glyph{width:15px;height:15px}
-  aside{position:absolute;right:0;top:var(--head-height);bottom:0;z-index:5;box-shadow:-8px 0 32px #2222}
+  main{position:relative}
+  aside{position:absolute;right:0;top:0;bottom:0;z-index:5;box-shadow:-8px 0 32px #2222}
   .tabbar{height:42px}.tools{padding:0 8px}.status{font-size:11px}.tools .zoombar{position:static;transform:none}
 }
 @media(max-width:560px){
@@ -183,7 +192,7 @@ dialog{width:min(350px,90vw);border:1px solid var(--edge);border-radius:14px;pad
 #motion .cached-pixels{position:absolute;inset:0;pointer-events:none}
 #motion canvas{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
 
-aside{display:flex;flex-direction:column;width:344px;max-width:min(620px,calc(100% - 320px));overflow:hidden}
+aside{container:sidebar / size;display:flex;flex-direction:column;width:344px;max-width:min(620px,calc(100% - 320px));overflow:hidden}
 #sidebarResize{position:absolute;inset:0 auto 0 0;width:7px;z-index:2;cursor:col-resize;touch-action:none}
 #sidebarResize::after{content:"";position:absolute;left:1px;top:50%;width:2px;height:30px;transform:translateY(-50%);border-radius:2px;background:#c4b8a9}
 #sidebarResize:hover::after,#sidebarResize:focus-visible::after,.resizing-sidebar #sidebarResize::after{background:var(--accent)}
@@ -224,7 +233,17 @@ aside>.sideblock h3{margin-bottom:6px}
   #layerPanel .lp-tools,#layerPanel .lpA-find{padding-block:3px}
   #layerPanel .lp-solobar{padding-block:2px}
 }
-@media(max-width:760px){aside{max-width:min(620px,90vw)}}
+/* Insets can leave less than a full navigator and one row below the tabs. */
+@container sidebar (height < 264px){
+  .sidehead{height:36px}
+  aside>.sideblock:has(+ #layerPanel[hidden]){
+    padding-block:4px;
+    & h3{display:none}
+    & #nav{height:25cqh}
+  }
+  #layerScroll{min-height:min(80px,30cqh)}
+}
+@media(max-width:760px){aside{max-width:min(620px,90%)}}
 @media(max-width:760px){main:has(#maskView:not([hidden]))>aside{opacity:0;pointer-events:none}}
 .layer-thumbnail canvas{display:block;width:100%;height:100%}
 

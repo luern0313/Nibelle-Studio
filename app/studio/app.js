@@ -1,4 +1,57 @@
 "use strict";
+// The same files also run on Pages and file: without contacting the Toy CDN.
+(() => {
+  if(!["https://www.bebox.net","https://www.bilibilitoy.com"].includes(location.origin))return;
+
+  const warn=error=>console.warn("Toy 安全区不可用",error);
+  async function watch(sdk){
+    const controller=new AbortController(),{signal}=controller;
+    window.addEventListener("pagehide",()=>controller.abort(),{once:true});
+    function apply({safeArea}){
+      if(signal.aborted)return;
+      const style=document.documentElement.style;
+      for(const side of ["top","right","bottom","left"]){
+        style.setProperty("--toy-"+side,safeArea[side]+"px");
+      }
+      UI.hideCard();
+    }
+    const canListen=await sdk.isSupport("onContainerChange");
+    if(signal.aborted)return;
+    if(canListen){
+      // The subscription delivers an initial state as well as subsequent changes.
+      const stop=sdk.onContainerChange(apply);
+      signal.addEventListener("abort",()=>stop());
+      return;
+    }
+    if(!await sdk.isSupport("getContainerState")||signal.aborted)return;
+    let latest=0;
+    async function read(){
+      const id=++latest;
+      try{
+        const state=await sdk.getContainerState();
+        if(id===latest)apply(state);
+      }catch(error){warn(error);}
+    }
+    window.addEventListener("resize",read,{signal});
+    screen.orientation?.addEventListener("change",read,{signal});
+    read();
+  }
+  function start(){
+    const sdk=window.toy;
+    if(!sdk)return;
+    watch(sdk).catch(warn);
+    window.addEventListener("pageshow",event=>{
+      if(event.persisted)watch(sdk).catch(warn);
+    });
+  }
+  if(window.toy)return start();
+  const script=document.createElement("script");
+  script.onload=start;
+  script.onerror=warn;
+  script.src="https://s1.hdslb.com/bfs/seed/toy/app/sdk/toy-sdk.js";
+  document.head.append(script);
+})();
+
 (() => {
   const $=id=>document.getElementById(id);
   const icons={

@@ -130,17 +130,20 @@ const UI=(()=>{
   function cardHost(){return card.el??=document.getElementById("floatCard");}
   function placeCard(anchor){
     const host=cardHost(),r=anchor.getBoundingClientRect(),w=host.offsetWidth,h=host.offsetHeight;
-    const vw=innerWidth,vh=innerHeight;
+    // The fixed card sits outside the padded workspace.
+    const padding=getComputedStyle(document.body);
+    const left=parseFloat(padding.paddingLeft)+8,right=innerWidth-parseFloat(padding.paddingRight)-8;
+    const top=parseFloat(padding.paddingTop)+8,bottom=innerHeight-parseFloat(padding.paddingBottom)-8;
     // Fly out beside the side panel so the card never covers the rows being read.
     const panel=anchor.closest("aside")?.getBoundingClientRect()??r;
     let x=panel.left-w-10,y=r.top+r.height/2-h/2;
-    if(x<8){
+    if(x<left){
       // No room on the left, as on a narrow screen: attach the card below the row, or above it.
       const row=anchor.closest("[data-key]")?.getBoundingClientRect()??r;
-      x=Math.max(8,Math.min(vw-w-8,panel.left+8));
-      y=row.bottom+6+h<=vh-8?row.bottom+6:row.top-6-h;
+      x=Math.max(left,Math.min(right-w,panel.left+8));
+      y=row.bottom+6+h<=bottom?row.bottom+6:row.top-6-h;
     }
-    y=Math.max(8,Math.min(vh-h-8,y));
+    y=Math.max(top,Math.min(bottom-h,y));
     host.style.transform="translate("+Math.round(x)+"px,"+Math.round(y)+"px)";
   }
   function showCard(anchor,build,delay=260){

@@ -82,7 +82,7 @@ body.lp-resizing-y,body.lp-resizing-y *{cursor:row-resize!important;user-select:
 @media(prefers-reduced-motion:reduce){.is-flash{animation:none}.lp *{transition:none!important}}
 
 /* one shader use, in the floating card and inline */
-.lp-card{position:fixed;left:0;top:0;z-index:30;width:min(300px,calc(100vw - 16px));background:#fffffd;border:1px solid var(--edge);border-radius:10px;
+.lp-card{position:fixed;left:0;top:0;z-index:30;width:min(300px,calc(var(--safe-width) - 16px));background:#fffffd;border:1px solid var(--edge);border-radius:10px;
   box-shadow:0 14px 34px #2a2e2618,0 2px 6px #2a2e2610;padding:12px 12px 9px;pointer-events:none;font-size:11px;line-height:1.5;color:var(--ink)}
 .lp-desc{min-width:0;flex:1}
 .lp-desc code{font-family:var(--mono);font-size:10px;color:#6f736b;overflow-wrap:anywhere}
