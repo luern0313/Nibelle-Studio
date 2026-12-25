@@ -26,20 +26,21 @@
 #playback.idle{cursor:none}
 #playback.idle .pb-bar{opacity:0;pointer-events:none}
 .pb-bar button{height:32px;padding:0 8px;gap:4px;border:0;background:none;border-radius:6px}
-.pb-bar button:is(:hover,[aria-expanded=true]){background:#edeee8}
+.pb-bar button:is(:where(:enabled):hover,[aria-expanded=true]){background:#edeee8}
 .pb-bar [data-pb=camera][aria-pressed=true]{background:var(--lp-sel);color:var(--accent)}
 .pb-bar button:focus-visible,.pb-bar input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .pb-bar [data-pb=toggle]{background:var(--ink);color:#fff}
-.pb-bar [data-pb=toggle]:hover{background:#424940}
+.pb-bar [data-pb=toggle]:where(:enabled):hover{background:#424940}
 .pb-bar [data-pb=speed] .glyph{width:13px}
 .pb-bar [data-pb=toggle] .glyph:first-child{fill:currentColor;stroke-width:1}
 .pb-bar :is([data-pb=toggle],[data-pb=full])[data-on=true] .glyph:first-child,
 .pb-bar :is([data-pb=toggle],[data-pb=full]):not([data-on=true]) .glyph:last-child{display:none}
 .pb-bar input{accent-color:var(--accent)}
 .pb-bar input[type=range]{
-  flex:1;min-width:32px;height:28px;margin:0 8px;cursor:pointer;
+  flex:1;min-width:32px;height:28px;margin:0 8px;
   appearance:none;background:transparent;touch-action:none;
 }
+.pb-bar input[type=range]:enabled{cursor:pointer}
 .pb-bar input[type=range]::-webkit-slider-runnable-track{
   background:linear-gradient(to right,var(--accent) var(--done,0%),#dcded6 var(--done,0%));
   height:4px;border-radius:3px;

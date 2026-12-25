@@ -34,7 +34,7 @@ const StudioExamples = (() => {
     return new File([bytes], title + ".nibl");
   }
 
-  function cancelPending() {
+  function detachPending() {
     if (!pending) return;
     const {button, script, timer} = pending;
     pending = null;
@@ -43,7 +43,11 @@ const StudioExamples = (() => {
     // so a late response cannot open a tab or overwrite a newer error.
     script.onload = script.onerror = null;
     script.remove();
-    button.removeAttribute("aria-busy");
+    return button;
+  }
+
+  function cancelPending() {
+    detachPending()?.removeAttribute("aria-busy");
   }
 
   function select(title, button, {open, report}) {
@@ -63,8 +67,9 @@ const StudioExamples = (() => {
       let file;
       try { file = drawingFile(title, script.nibl); }
       catch (error) { fail(error.message); return; }
-      cancelPending();
-      open(file);
+      // The script is done, but the row stays busy until the drawing opens.
+      detachPending();
+      open(file).finally(() => button.removeAttribute("aria-busy"));
     };
     script.onerror = () => fail("未能加载示例画稿，请检查示例文件");
     const timer = setTimeout(() => fail("加载超时，请重试"), loadTimeoutMs);

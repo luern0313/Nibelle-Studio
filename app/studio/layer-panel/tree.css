@@ -1,6 +1,14 @@
 /* Layer rows, branches and the sticky ancestor path. */
 .lpA{container-type:inline-size}
-.lpA-scroll{--step:14px;--max-indent:96px;--eye:30px;--fold-width:16px;--thumb-width:34px;--rowh:44px;--inset:4px;flex:1;min-height:0;position:relative;padding:4px 0 24px}
+.lpA-scroll{
+  --step:14px;--max-indent:96px;--eye:30px;--fold-width:16px;--thumb-width:34px;
+  --rowh:44px;--row-gap:2px;--context-height:28px;--inset:4px;
+  flex:1;min-height:0;position:relative;padding:var(--inset) 0 24px;
+}
+/* Only tree targets need clearance. Focusing the sticky path must not scroll it away. */
+.lpA-tree :is(.lp-treeitem,button){
+  scroll-margin-block:calc(var(--inset) + var(--context-height) + var(--row-gap)) var(--row-gap);
+}
 @container (max-width:300px){.lpA-scroll{--step:9px;--max-indent:45px;--eye:26px}.lpA .lp-chip span{max-width:6em}}
 @container (max-width:250px){.lpA-scroll{--step:6px;--max-indent:18px}.lpA-count{display:none}}
 .lpA-find{display:flex;align-items:center;gap:7px;padding:6px 8px 6px 12px;border-bottom:1px solid var(--edge);background:#f8f8f4;color:var(--sub);flex:none}
@@ -18,7 +26,7 @@
 .lpA-ul::before{content:"";position:absolute;left:calc(var(--inset) + var(--eye) + var(--indent) + var(--fold-width)/2 - .5px);top:-1px;bottom:12px;width:1px;background:var(--lp-rail);pointer-events:none;z-index:1}
 .lpA-li.has-guide>.lpA-ul::before{background:var(--lp-rail-strong);width:1.5px}
 /* Layer rows stay two pixels apart, including when their shader list is open. */
-.lpA-row{--row-bg:var(--paper);position:relative;display:flex;align-items:center;min-height:var(--rowh);margin:0 var(--inset) 2px;padding:2px 2px 2px 0;
+.lpA-row{--row-bg:var(--paper);position:relative;display:flex;align-items:center;min-height:var(--rowh);margin:0 var(--inset) var(--row-gap);padding:2px 2px 2px 0;
   border-radius:5px;background:var(--row-bg);outline:none;user-select:none}
 .lpA-row:hover{--row-bg:var(--lp-hover)}
 .lpA-row.is-sel{--row-bg:var(--lp-sel)}
@@ -74,7 +82,7 @@
 .lpA-rootli{border-bottom:1px solid var(--edge);margin-bottom:4px;padding-bottom:2px}
 
 /* ancestors scrolled out of view */
-.lpA-context{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:1px;height:28px;margin-bottom:-28px;padding:0 10px 0 9px;
+.lpA-context{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:1px;height:var(--context-height);margin-bottom:calc(-1 * var(--context-height));padding:0 10px 0 9px;
   background:#fcfcf9f2;backdrop-filter:blur(6px);border-bottom:1px solid var(--edge);box-shadow:0 4px 10px -6px #2a2e2622;font-size:11px;color:var(--sub);overflow:hidden;white-space:nowrap}
 .lpA-ctxicon{width:13px;height:13px;margin-right:4px;color:var(--lp-faint)}
 .lpA-context .lpA-sep{width:10px;height:10px;color:#b9bbb3;flex:none}

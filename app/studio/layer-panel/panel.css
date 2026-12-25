@@ -21,9 +21,11 @@
 [data-kind=material]{--k:var(--k-material);--kb:var(--k-material-bg)}
 [data-kind=effect]{--k:var(--k-effect);--kb:var(--k-effect-bg)}
 .lp-scroll{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#cbc9c0 transparent}
-.lp-tools{display:flex;align-items:center;gap:3px;padding:8px 10px 8px 12px;border-bottom:1px solid var(--edge);flex:none}
-.lp-spacer{flex:1}
-.lp-roles{display:flex;gap:3px;min-width:0}
+.lp-tools{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;padding:8px 10px 8px 12px;border-bottom:1px solid var(--edge);flex:none}
+.lp-roles,.lp-actions{display:flex;gap:3px;flex:none}
+.lp-roles:empty{display:none}
+.lp-actions{margin-left:auto}
+.lp-tools button{flex:none;white-space:nowrap}
 .lp button.lp-role{display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 8px 0 7px;border-radius:12px;font-size:11px;color:var(--sub);border:1px solid transparent}
 .lp-role i{width:7px;height:7px;border-radius:50%;background:var(--dot);box-shadow:0 0 0 1px var(--dot)}
 .lp-role[data-role=ink]{--dot:#5a433b}.lp-role[data-role=color]{--dot:#d0896a}.lp-role[data-role=light]{--dot:#e3bf6e}
@@ -55,11 +57,11 @@
 .lp-mask-glyph .lp-i{width:9px;height:9px;stroke-width:1.7}
 /* Shader chips: purple brush texture, green material, blue filter. Off is hollow grey. */
 .lp button.lp-chip{display:inline-flex;align-items:center;gap:3px;height:19px;max-width:100%;padding:0 7px 0 5px;border-radius:10px;font-size:11px;line-height:1;color:var(--k);background:var(--kb);flex:0 1 auto;min-width:0}
-.lp button.lp-chip:hover{box-shadow:inset 0 0 0 1px var(--k)}
+.lp button.lp-chip:enabled:hover{box-shadow:inset 0 0 0 1px var(--k)}
 .lp-chip .lp-i{width:11px;height:11px;stroke-width:1.5}
 .lp-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:9em}
 .lp button.lp-chip.is-off{background:transparent;color:var(--lp-faint);box-shadow:inset 0 0 0 1px #d3d3cb}
-.lp button.lp-chip.is-off:hover{box-shadow:inset 0 0 0 1px var(--k)}
+.lp button.lp-chip.is-off:enabled:hover{box-shadow:inset 0 0 0 1px var(--k)}
 /* The layer a backdrop filter reads. A link, not a shader. */
 .lp button.lp-chip-source{--k:var(--k-source);--kb:var(--k-source-bg)}
 .lp button.lp-chip-source:disabled{opacity:.5}

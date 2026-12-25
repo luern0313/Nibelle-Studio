@@ -9,7 +9,6 @@ class BrushPanel{
     this.entries=new WeakMap();this.scene=null;this.doc=null;this.entry=null;this.frame=0;this.shown=false;this.paused=false;
     this.drawing=false;this.again=false;
     this.list.addEventListener("click",e=>this.onClick(e));
-    this.list.addEventListener("keydown",e=>{if(e.key==="Escape")UI.hideCard();});
     // `toggle` does not bubble, so it is caught on the way down.
     this.list.addEventListener("toggle",e=>this.onToggle(e),true);
     // Each drawing keeps its scroll position. A hidden page cannot scroll, so the

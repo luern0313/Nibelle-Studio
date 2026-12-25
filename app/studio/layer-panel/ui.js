@@ -146,12 +146,14 @@ const UI=(()=>{
   function showCard(anchor,build,delay=260){
     clearTimeout(card.timer);
     card.timer=setTimeout(()=>{
+      card.timer=0;
       if(!anchor.isConnected||!anchor.getClientRects().length)return;
       card.anchor?.removeAttribute("aria-describedby");
       const host=cardHost();host.replaceChildren(build());host.hidden=false;card.anchor=anchor;anchor.setAttribute("aria-describedby",host.id);placeCard(anchor);
     },card.anchor?40:delay);
   }
   function hideCard(event){
+    const wasVisible=card.anchor!==null;
     // Tab can scroll the focused row into view before its first frame.
     if(card.focusFrame!==null&&event?.type!=="scroll"){
       cancelAnimationFrame(card.focusFrame);card.focusFrame=null;
@@ -159,6 +161,7 @@ const UI=(()=>{
     clearTimeout(card.timer);card.timer=0;card.cancelPress?.();
     card.anchor?.removeAttribute("aria-describedby");card.anchor=null;
     if(card.el){card.el.hidden=true;card.el.replaceChildren();}
+    return wasVisible;
   }
   // Mouse hover or keyboard focus shows the card; on touch a long press does. The card is
   // information only, so the anchor keeps its own click.
@@ -194,11 +197,13 @@ const UI=(()=>{
       Object.assign(this,{scroll,rowOf,itemOf,canDrop,commit,depthOf});this.drag=null;this.ignoreClick=false;
       this.line=el("div.lp-drop",{hidden:true});
       scroll.append(this.line);
+      // Esc can cancel a drag long before pointerup generates a click on its row.
+      scroll.addEventListener("pointerdown",()=>{this.ignoreClick=false;},true);
       scroll.addEventListener("pointermove",e=>this.move(e));
       scroll.addEventListener("pointerup",e=>this.end(e));
       scroll.addEventListener("pointercancel",e=>this.cancel(e));
       scroll.addEventListener("lostpointercapture",e=>this.cancel(e));
-      scroll.addEventListener("click",e=>{if(this.ignoreClick){e.stopPropagation();e.preventDefault();}},true);
+      scroll.addEventListener("click",e=>{if(this.ignoreClick&&e.detail>0){e.stopPropagation();e.preventDefault();}},true);
     }
     start(e,handle,item){
       if(e.button!==0||this.drag)return;
@@ -241,9 +246,14 @@ const UI=(()=>{
       const d=this.drag;if(!d||d.id!==e.pointerId)return;
       if(d.active){d.x=e.clientX;d.y=e.clientY;this.mark();}
       const {target,above,active,item}=d;this.clear();
-      if(active){this.ignoreClick=true;setTimeout(()=>{this.ignoreClick=false},0);if(target)this.commit(item,target,above);}
+      if(active){this.ignoreClick=true;if(target)this.commit(item,target,above);}
     }
-    cancel(e){if(this.drag&&(!e||e.pointerId===this.drag.id))this.clear();}
+    cancel(e){
+      if(!this.drag||(e&&e.pointerId!==this.drag.id))return false;
+      this.ignoreClick=true;
+      this.clear();
+      return true;
+    }
     clear(){
       const d=this.drag;if(!d)return;this.drag=null;cancelAnimationFrame(d.frame);
       this.line.hidden=true;document.body.classList.remove("lp-reordering");

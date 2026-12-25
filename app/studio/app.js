@@ -27,8 +27,8 @@
   });
   for(const i of document.querySelectorAll("[data-icon]"))i.outerHTML=glyph(i.dataset.icon);
   const about=createAboutDialog($);
-  const stage=$("stage"),nav=$("nav"),tabList=$("documents");
-  let mini=$("mini"),backendRevision=0,recovering=false,mayRecoverDevice=true;
+  const stage=$("stage"),nav=$("nav"),mini=$("mini"),tabList=$("documents");
+  let backendRevision=0,recovering=false,mayRecoverDevice=true;
   const aside=$("aside"),splitter=$("sidebarResize");
   const referenceView=$("referenceView"),compareReference=$("compareReference");
   const compact=matchMedia("(max-width:760px)"),tabs=[];
@@ -519,9 +519,9 @@
     StudioGpu.releaseSurface(probe);
     probe.width=probe.height=1;
   }
-  function welcomeControls(busy){
+  function welcomeControls(busy,example=false){
     if(busy&&StudioGpu.enabled)welcomeError.textContent="";
-    $("welcomeOpen").querySelector("span").textContent=busy?"正在打开…":"打开文件";
+    $("welcomeOpen").querySelector("span").textContent=busy&&!example?"正在打开…":"打开文件";
     for(const button of document.querySelectorAll("#open,#welcome button"))button.disabled=busy||!StudioGpu.enabled;
   }
   function openFiles(entries){
@@ -529,7 +529,7 @@
     StudioExamples.cancelPending();
     const trigger=welcome.contains(document.activeElement)?document.activeElement:null;
     openQueue=openQueue.then(async()=>{
-      if(!activeTab)welcomeControls(true);
+      if(!activeTab)welcomeControls(true,entries[0].example);
       const opened=[],failures=[];
       for(const entry of entries){
         try{opened.push(await openEntry(entry))}
@@ -549,6 +549,7 @@
       welcomeControls(false);
       if(trigger&&document.activeElement===document.body)(activeTab?.button??trigger).focus();
     });
+    return openQueue;
   }
   async function pickDrawings(){
     StudioExamples.cancelPending();
@@ -789,8 +790,8 @@
     layers.syncThumbnails();brushes.refresh();
   });
   stage.ondblclick=()=>{if(canvasTools.mode==="pan")fit();};
-  nav.onpointerdown=e=>{
-    if(!activeTab)return;
+  mini.onpointerdown=e=>{
+    if(!activeTab||!e.isPrimary||e.button!==0)return;
     canvasTools.clearHover();
     const b=mini.getBoundingClientRect(),camera=activeTab.camera;
     camera.panX=stage.clientWidth/2-(e.clientX-b.left)/navScale*camera.zoom;
@@ -798,7 +799,7 @@
     camera.fitMode=false;queue();
   };
   window.addEventListener("keydown",e=>{
-    if(playback.active||$("aboutDialog").open||$("exportDialog").open||["INPUT","SELECT","TEXTAREA"].includes(e.target.tagName))return;
+    if(e.isComposing||playback.active||$("aboutDialog").open||$("exportDialog").open||["INPUT","SELECT","TEXTAREA"].includes(e.target.tagName))return;
     if(e.key==="Alt")canvasTools.altChanged(true);
     if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="o"){e.preventDefault();pickDrawings();return}
     if(!activeTab||e.ctrlKey||e.metaKey||e.altKey)return;
@@ -806,8 +807,8 @@
     if(e.key.toLowerCase()==="h")canvasTools.setMode("pan");
     if(e.key.toLowerCase()==="v")canvasTools.setMode("select");
     if(e.key==="Escape"){
-      if($("floatCard").hidden)canvasTools.clearSelection();
-      UI.hideCard();
+      if(e.repeat||layers.cancelGesture()||UI.hideCard())return;
+      canvasTools.clearSelection();
     }
     if(e.key==="f"||e.key==="F")fit();
     if(e.key==="1")setZoom(1/dpr());
@@ -820,7 +821,29 @@
     }
   });
   window.addEventListener("keyup",e=>{if(e.key==="Alt")canvasTools.altChanged(false);});
+  function closeOnBackdrop(dialog,canClose=()=>true){
+    // Dialog padding and drags across its children can also target the dialog.
+    function onBackdrop(e){
+      if(e.target!==dialog)return false;
+      const {left,right,top,bottom}=dialog.getBoundingClientRect();
+      return e.clientX<left||e.clientX>=right||e.clientY<top||e.clientY>=bottom;
+    }
+    let pointer=null;
+    dialog.onpointerdown=e=>{
+      pointer=e.isPrimary&&e.button===0&&onBackdrop(e)&&canClose()?e.pointerId:null;
+    };
+    const reset=()=>{pointer=null;};
+    dialog.onpointercancel=reset;
+    dialog.addEventListener("close",reset);
+    dialog.onpointerup=e=>{
+      if(e.pointerId!==pointer)return;
+      pointer=null;
+      if(e.button===0&&onBackdrop(e)&&canClose())dialog.close();
+    };
+  }
   const exportDialog=$("exportDialog"),saveButton=$("save"),ratio=$("ratio");
+  closeOnBackdrop($("aboutDialog"));
+  closeOnBackdrop(exportDialog,()=>!exportSession.busy);
   function updateOutput(){
     if(!exportSession)return;
     const {scene,busy}=exportSession;

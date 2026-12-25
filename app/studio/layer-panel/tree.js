@@ -4,7 +4,8 @@ function buildTools(app,find,fold){
   const roles=UI.el("div.lp-roles",{role:"group","aria-label":"按用途显示"});
   const solo=UI.el("button.lp-tool.lp-solo",{type:"button",title:"只显示选中层（Alt + 单击眼睛）","aria-pressed":"false",dataset:{act:"solo"}},"独显");
   const reset=UI.button(".lp-tool.lp-tool-icon","恢复初始顺序、显隐与效果开关","reset",UI.icon("restore"));
-  const bar=UI.el("div.lp-tools",null,roles,UI.el("span.lp-spacer"),find,fold,solo,reset);
+  const actions=UI.el("div.lp-actions",null,find,fold,solo,reset);
+  const bar=UI.el("div.lp-tools",null,roles,actions);
   bar.addEventListener("click",e=>{
     const doc=app.doc;if(!doc)return;
     const role=e.target.closest("[data-role]")?.dataset.role;
@@ -50,8 +51,13 @@ class LayerTree{
       UI.button(".lpA-find-close","关闭查找","closefind",UI.icon("close")));
     this.input.addEventListener("input",()=>{this.searchFolds.clear();this.query=this.input.value.trim();this.render();this.scroll.scrollTop=0;});
     this.input.addEventListener("keydown",e=>{
+      if(e.isComposing||e.keyCode===229)return;
       if(e.key==="Escape"){e.preventDefault();this.toggleFind(false);}
-      if(e.key==="ArrowDown"||e.key==="Enter"){e.preventDefault();this.visibleRows()[0]?.focus();}
+      if(e.key==="ArrowDown"||e.key==="Enter"){
+        e.preventDefault();
+        const row=this.visibleRows().find(r=>!this.query||PanelModel.matches(this.itemOf(r),this.query));
+        this.focusRow(row);
+      }
     });
     this.findBar.addEventListener("click",e=>{if(e.target.closest('[data-act="closefind"]'))this.toggleFind(false);});
     this.soloBar=UI.el("div.lp-solobar",{hidden:true});
@@ -59,9 +65,7 @@ class LayerTree{
     this.context=UI.el("nav.lpA-context",{hidden:true,"aria-label":"所在的组"});
     this.context.addEventListener("click",e=>{
       const key=e.target.closest("[data-crumb]")?.dataset.crumb,item=key&&this.doc.stack.items.get(key);
-      if(!item)return;const row=this.rows.get(item);
-      this.scroll.scrollTop+=row.getBoundingClientRect().top-this.scroll.getBoundingClientRect().top;
-      row.focus({preventScroll:true});
+      if(item)this.focusRow(this.rows.get(item),"start");
     });
     const tree=UI.el("ul.lpA-tree",{role:"tree","aria-label":"绘制顺序，上方的层画在前面"});
     const scroll=UI.el("div.lpA-scroll.lp-scroll",null,this.context,tree);
@@ -317,7 +321,7 @@ class LayerTree{
   updateContext(){
     if(!this.doc||this.keep){this.context.hidden=true;return;}
     const rows=this.visibleRows();if(!rows.length){this.context.hidden=true;return;}
-    const top=this.scroll.getBoundingClientRect().top+(this.context.hidden?0:this.context.offsetHeight);
+    const top=this.context.hidden?this.scroll.getBoundingClientRect().top:this.context.getBoundingClientRect().bottom;
     let lo=0,hi=rows.length-1;
     while(lo<hi){const mid=(lo+hi)>>1;if(rows[mid].getBoundingClientRect().bottom<=top+2)lo=mid+1;else hi=mid;}
     const item=this.itemOf(rows[lo]);
@@ -332,9 +336,14 @@ class LayerTree{
     }
     this.context.hidden=false;
   }
+  cancelGesture(){
+    if(!this.stopMask)return this.reorder.cancel();
+    this.stopMask();
+    return true;
+  }
   cancelInteraction(){
     this.stopMask?.();
-    this.reorder?.clear();
+    this.reorder.clear();
     UI.hideCard();
   }
   close(){
@@ -390,34 +399,37 @@ class LayerTree{
     if(grip||body)this.reorder.start(e,grip||row,this.itemOf(row));
   }
   visibleRows(){return [...this.tree.querySelectorAll(".lp-treeitem")];}
+  focusRow(row,block="nearest"){
+    if(!row)return;
+    row.focus({preventScroll:true});
+    row.scrollIntoView({block});
+  }
   onKey(e){
-    if(e.key==="Escape"){this.cancelInteraction();return;}
     const row=e.target.closest(".lp-treeitem");if(!row)return;
     const item=this.itemOf(row);if(!item)return;
-    if(e.target!==row&&e.key!=="Escape"&&!(e.altKey&&e.key.startsWith("Arrow")))return;
+    if(e.target!==row&&!(e.altKey&&e.key.startsWith("Arrow")))return;
     const rows=this.visibleRows(),i=rows.indexOf(row),s=this.doc.stack;
-    const focus=r=>{if(r){r.focus();r.scrollIntoView({block:"nearest"});}};
     if(e.altKey&&(e.key==="ArrowUp"||e.key==="ArrowDown")){
       e.preventDefault();if(!item.parent)return;
       const sib=item.parent.children,up=e.key==="ArrowUp";
       const edit=s.move(item,sib[sib.indexOf(item)+(up?1:-1)],up);
-      if(edit){this.app.commit(edit);this.restoreFocus(item.key);}
+      if(edit){this.app.commit(edit);this.focusRow(this.rows.get(item));}
       return;
     }
     switch(e.key){
-      case "ArrowDown":e.preventDefault();focus(rows[i+1]);break;
-      case "ArrowUp":e.preventDefault();focus(rows[i-1]);break;
-      case "Home":e.preventDefault();focus(rows[0]);break;
-      case "End":e.preventDefault();focus(rows.at(-1));break;
+      case "ArrowDown":e.preventDefault();this.focusRow(rows[i+1]);break;
+      case "ArrowUp":e.preventDefault();this.focusRow(rows[i-1]);break;
+      case "Home":e.preventDefault();this.focusRow(rows[0]);break;
+      case "End":e.preventDefault();this.focusRow(rows.at(-1));break;
       case "ArrowRight":
         e.preventDefault();
         if(this.canFold(item)&&!this.isOpen(item)){this.setOpen(item,true);this.render();this.restoreFocus(item.key);}
-        else focus(rows[i+1]&&this.itemOf(rows[i+1])?.parent===item?rows[i+1]:null);
+        else if(rows[i+1]&&this.itemOf(rows[i+1])?.parent===item)this.focusRow(rows[i+1]);
         break;
       case "ArrowLeft":
         e.preventDefault();
         if(this.canFold(item)&&this.isOpen(item)){this.setOpen(item,false);this.render();this.restoreFocus(item.key);}
-        else if(item.parent?.parent)focus(this.rows.get(item.parent));
+        else if(item.parent?.parent)this.focusRow(this.rows.get(item.parent));
         break;
       case " ":e.preventDefault();this.act("eye",item,e,row);this.restoreFocus(item.key);break;
       case "Enter":e.preventDefault();this.act("select",item,e,row);break;

@@ -54,22 +54,6 @@ function createAboutDialog($) {
   notice.onclick = () => show(true);
   guide.onclick = () => expand(steps.hidden);
   $("closeAbout").onclick = () => dialog.close();
-  // A drag across the body and footer also targets the dialog on click.
-  function onBackdrop(event) {
-    if (event.target !== dialog) return false;
-    const {left, right, top, bottom} = dialog.getBoundingClientRect();
-    return event.clientX < left || event.clientX >= right || event.clientY < top || event.clientY >= bottom;
-  }
-  let backdropPointer = null;
-  dialog.onpointerdown = event => {
-    backdropPointer = event.button === 0 && onBackdrop(event) ? event.pointerId : null;
-  };
-  dialog.onpointercancel = () => { backdropPointer = null; };
-  dialog.onpointerup = event => {
-    if (event.pointerId !== backdropPointer) return;
-    backdropPointer = null;
-    if (onBackdrop(event)) dialog.close();
-  };
 
   function update(name, kind, detail = "") {
     const warning = kind === "integrated", error = kind === "error";
