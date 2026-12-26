@@ -217,7 +217,7 @@ class BrushPanel{
     const details=li.querySelector("details"),summary=details.querySelector("summary");
     this.ensureBody(details);
     details.open=true;
-    li.scrollIntoView({block:"nearest"});summary.focus({preventScroll:true});
+    summary.scrollIntoView({block:"nearest"});summary.focus({preventScroll:true});
     summary.classList.remove("is-flash");void summary.offsetWidth;summary.classList.add("is-flash");
   }
   // After any edit of the view state, such as a texture switch here or the restore button.

@@ -224,17 +224,20 @@ const UI=(()=>{
       const d=this.drag;d.target=null;this.line.hidden=true;this.line.classList.remove("lp-drop-bad");
       const row=document.elementFromPoint(d.x,d.y)?.closest("[data-key]");
       if(!row||!this.scroll.contains(row))return;
-      let target=this.itemOf(row);
+      const hit=this.itemOf(row);
+      let target=hit;
       while(target&&target.parent!==d.item.parent)target=target.parent;
       if(!target||target===d.item)return;
       const targetRow=this.rowOf(target);if(!targetRow)return;
-      const box=(target===this.itemOf(row)?row:targetRow.closest("li")||targetRow).getBoundingClientRect();
-      const above=d.y<box.top+box.height/2;
+      // A direct hit uses the layer or shader row's midpoint. The line always borders the full branch.
+      const branchBox=(targetRow.closest("li")||targetRow).getBoundingClientRect();
+      const hitBox=target===hit?row.getBoundingClientRect():branchBox;
+      const above=d.y<hitBox.top+hitBox.height/2;
       const ok=this.canDrop(d.item,target,above);
       const host=this.scroll.getBoundingClientRect();
       const indent=this.depthOf?this.depthOf(target):0;
       this.line.hidden=false;this.line.classList.toggle("lp-drop-bad",!ok);
-      this.line.style.top=(above?box.top:box.bottom)-host.top+this.scroll.scrollTop-1+"px";
+      this.line.style.top=(above?branchBox.top:branchBox.bottom)-host.top+this.scroll.scrollTop-1+"px";
       this.line.style.left=indent+"px";
       if(ok){d.target=target;d.above=above;}
     }

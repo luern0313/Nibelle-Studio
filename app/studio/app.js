@@ -850,7 +850,7 @@
   }
   function sidebarLimits(){
     const width=aside.parentElement.clientWidth;
-    const max=Math.min(620,Math.floor(compact.matches?width*.9:width-320));
+    const max=Math.min(620,Math.round(compact.matches?width*.9:width-320));
     return {min:Math.min(230,max),max};
   }
   function updateSidebarHandle(width=sidebarWidth(),{min,max}=sidebarLimits()){
@@ -897,6 +897,11 @@
     if(!sidebarDrag.frame)sidebarDrag.frame=requestAnimationFrame(applySidebarDrag);
   };
   splitter.onpointerup=splitter.onpointercancel=splitter.onlostpointercapture=finishSidebarResize;
+  splitter.ondblclick=e=>{
+    if(e.button!==0)return;
+    aside.style.removeProperty("width");
+    updateSidebarHandle();
+  };
   splitter.onkeydown=e=>{
     const {min,max}=sidebarLimits(),width=sidebarWidth();
     const next={ArrowLeft:width+16,ArrowRight:width-16,Home:min,End:max}[e.key];

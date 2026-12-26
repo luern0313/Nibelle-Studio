@@ -1,5 +1,5 @@
 /* The brush tab. Texture rows follow the layer panel. */
-#brushPanel{--bp-gutter:16px;flex:1;min-height:0;padding:0 var(--bp-gutter) 18px;container-type:inline-size}
+#brushPanel{--bp-gutter:16px;--bp-heading-height:34px;flex:1;min-height:0;padding:0 var(--bp-gutter) 18px;container-type:inline-size}
 #brushPanel dd{font-family:inherit}
 #brushEmpty{margin:16px 0;color:var(--sub);font-size:12px}
 #brushList{display:grid;gap:6px;font-size:12px}
@@ -7,11 +7,16 @@
 #brushList button:hover{background:none}
 #brushList :is(button,.bp-texture):focus-visible{outline:2px solid #b76d53;outline-offset:1px}
 /* Expanded rows are long, so each group's title stays at the top while its rows scroll. */
-.bp-group h4{position:sticky;top:0;z-index:2;display:flex;align-items:baseline;gap:6px;margin:0;padding:10px 0 6px;border-bottom:1px solid var(--edge);background:var(--paper);font-size:11px;font-weight:600;color:var(--sub)}
+.bp-group h4{position:sticky;top:0;z-index:2;display:flex;align-items:baseline;gap:6px;height:var(--bp-heading-height);margin:0;padding:10px 0 6px;border-bottom:1px solid var(--edge);background:var(--paper);font-size:11px;font-weight:600;color:var(--sub)}
 .bp-group h4 span{font-weight:400;color:var(--lp-faint);font-variant-numeric:tabular-nums}
+/* Leave room for the brush name and ID below the sticky heading in short sidebars. */
+@container sidebar (height < 268px){
+  #brushPanel{--bp-heading-height:30px}
+  .bp-group h4{padding-block:8px 4px}
+}
 .bp-list{list-style:none;margin:0;padding:0}
 .bp-item+.bp-item{border-top:1px solid var(--edge)}
-.bp-item summary{display:grid;grid-template-columns:8px auto minmax(0,1fr) auto;align-items:center;gap:0 9px;margin-inline:calc(-1 * var(--bp-gutter));padding:7px calc(var(--bp-gutter) + 2px);cursor:pointer;list-style:none}
+.bp-item summary{display:grid;grid-template-columns:8px auto minmax(0,1fr) auto;align-items:center;gap:0 9px;margin-inline:calc(-1 * var(--bp-gutter));padding:7px calc(var(--bp-gutter) + 2px);scroll-margin-block-start:calc(var(--bp-heading-height) + 2px);cursor:pointer;list-style:none}
 .bp-item summary::-webkit-details-marker{display:none}
 .bp-item summary::before{content:"";width:5px;height:5px;border-right:1px solid currentColor;border-bottom:1px solid currentColor;transform:rotate(-45deg);color:var(--sub);justify-self:center}
 .bp-item details[open]>summary::before{transform:rotate(45deg)}
