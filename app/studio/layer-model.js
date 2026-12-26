@@ -19,7 +19,7 @@ const LayerModel=(()=>{
     return world;
   }
   function open(scene){
-    const items=new Map(),available=new Set();
+    const items=new Map(),named=new Map(),available=new Set();
     const types={adjustmentLayer:"调整图层",paintLayer:"图层",g:"图层组",path:"路径",rect:"矩形",ellipse:"椭圆",circle:"圆形",line:"直线",polyline:"折线",polygon:"多边形"};
     const visit=(node,parent,index)=>{
       const role=node.a["data-paint-role"]||parent?.role||(node.path?"color":null);
@@ -31,12 +31,13 @@ const LayerModel=(()=>{
         shown:visible&&(!parent||parent.shown),key:String(items.size),name:node.label||node.a.id||(types[node.type]||node.type)+" "+(index+1),
         open:node.a["data-layer-open"]==="true",masks:maskReferences(node),children:[]};
       items.set(item.key,item);
+      if(node.a.id)named.set(node.a.id,item);
       if(node.path&&Object.hasOwn(roleNames,role))available.add(role);
       item.children=node.painted.map((child,i)=>visit(child,item,i));
       item.original=item.children.slice();
       return item;
     };
-    return {root:visit(scene.tree,null,0),items,available};
+    return {root:visit(scene.tree,null,0),items,named,available};
   }
   function selection(targets){
     const selected=new Set(targets),ancestors=new Set();

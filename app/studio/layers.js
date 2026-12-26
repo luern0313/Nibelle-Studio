@@ -3,6 +3,7 @@
 class StudioShaderResources {
   constructor(scene){
     this.scene=scene;
+    this.version=StudioGpu.previewVersion;
     this.previews=new Map();
   }
   instance(id){
@@ -38,11 +39,10 @@ class StudioShaderResources {
 }
 
 class LayerPanel extends LayerTree {
-  constructor(onChange,onMaskPreview,selectionChanged){
-    const app={doc:null,commit:edit=>this.commit(edit),
+  constructor(commit,onMaskPreview,selectionChanged){
+    const app={commit,
       showMask:onMaskPreview,hideMask:()=>onMaskPreview(null),selectionChanged};
     super(document.getElementById("layerPanel"),app);
-    this.onChange=onChange;
     this.cache=new WeakMap();
     this.tree.id="layerTree";this.scroll.id="layerScroll";
     for(const [selector,id] of [[".lp-roles","paintRoles"],[".lp-solo","soloLayer"],['[data-act="reset"]',"resetLayers"]])
@@ -55,49 +55,45 @@ class LayerPanel extends LayerTree {
     document.addEventListener("pointerdown",UI.hideCard,true);
     window.addEventListener("resize",UI.hideCard);
   }
-  open(scene,saved={}){
+  open(scene,doc,saved){
     this.close();
-    let entry=this.cache.get(scene);
-    if(entry?.thumbs.backendVersion!==StudioGpu.previewVersion){
-      this.releaseScene(scene);
-      const table=new StudioShaderResources(scene);
-      entry={doc:PanelModel.open(scene,table),thumbs:new LayerThumbnails(scene)};
-      this.cache.set(scene,entry);
+    let thumbnails=this.cache.get(scene);
+    if(thumbnails?.backendVersion!==StudioGpu.previewVersion){
+      thumbnails?.dispose();
+      thumbnails=new LayerThumbnails(scene,this.scroll);
+      this.cache.set(scene,thumbnails);
     }
-    this.app.doc=entry.doc;this.thumbnails=entry.thumbs;
-    super.open(entry.doc,entry.thumbs,saved);
+    super.open(doc,thumbnails,saved);
   }
   render(){
-    this.thumbnails.slots.clear();
+    this.thumbnails.resetSlots();
     super.render();
     this.syncThumbnails();
   }
   syncThumbnails(){
     if(!this.thumbnails)return;
-    if(document.hidden||this.host.closest("[hidden]")){
-      this.cancelInteraction();this.thumbnails.disconnect();return;
-    }
-    this.thumbnails.connect();
+    this.setVisible(!document.hidden&&!this.host.closest("[hidden]"));
+    if(this.shown)this.thumbnails.connect();
+    else{this.cancelInteraction();this.suspend();}
   }
+  setPaused(paused){this.thumbnails?.setPaused(paused);}
+  suspend(){this.thumbnails?.disconnect();}
   close(){
-    this.thumbnails?.disconnect();this.thumbnails?.slots.clear();this.thumbnails=null;
+    this.thumbnails?.close();
     super.close();
-    cancelAnimationFrame(this.ctxFrame);this.ctxFrame=0;
-    this.app.doc=null;this.keep=null;this.searchFolds.clear();
+    this.keep=null;this.searchFolds.clear();
     this.findBar.hidden=this.soloBar.hidden=this.context.hidden=true;
     for(const button of this.tools.el.querySelectorAll("[aria-pressed=true]"))button.setAttribute("aria-pressed","false");
     this.tools.el.querySelector(".lp-roles").replaceChildren();
     this.tools.el.querySelector(".lp-solo").disabled=this.tools.el.querySelector('[data-act="reset"]').disabled=true;
   }
   releaseScene(scene){
-    const entry=this.cache.get(scene);
-    if(!entry)return;
-    if(this.doc===entry.doc)this.close();
-    entry.doc.table.dispose();entry.thumbs.dispose();this.cache.delete(scene);
+    if(this.doc?.scene===scene)this.close();
+    this.cache.get(scene)?.dispose();
+    this.cache.delete(scene);
   }
-  commit(edit){
-    if(!edit)return;
+  applyEdit(edit){
     this.thumbnails.invalidate(edit.thumbnails);
-    this.refresh(edit);this.onChange(edit);
+    this.refresh(edit);
   }
 }

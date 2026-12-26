@@ -3,9 +3,10 @@
 // One input sample transforms the two contact points. Painting never changes
 // these anchors, so an outward move and its return survive even in one frame.
 class PinchGesture {
-  constructor(tools,a,b){
-    this.tools=tools;
-    this.range=tools.zoomRange();
+  constructor(a,b,zoom,range,pinchBy){
+    this.zoom=zoom;
+    this.range=range;
+    this.pinchBy=pinchBy;
     this.a=a;this.b=b;
     this.reset();
   }
@@ -14,7 +15,7 @@ class PinchGesture {
     this.anchor();
   }
   anchor(){
-    this.baseZoom=this.tools.tab.camera.zoom;
+    this.baseZoom=this.zoom;
     this.baseSpan=Math.hypot(this.a[0]-this.b[0],this.a[1]-this.b[1]);
     this.excess=0;
   }
@@ -34,32 +35,117 @@ class PinchGesture {
         (this.a[0]-this.fromA[0])*ax+(this.a[1]-this.fromA[1])*ay<0||
         (this.b[0]-this.fromB[0])*bx+(this.b[1]-this.fromB[1])*by<0);
       if(opposing||returning)this.reset();
-      const target=this.baseZoom*(span/this.baseSpan);
-      this.tools.zoom(target,(this.a[0]+this.b[0])/2,(this.a[1]+this.b[1])/2,this.range);
-      this.excess=target-this.tools.tab.camera.zoom;
     }
-    this.tools.pan((ax+bx)/2,(ay+by)/2);
+    const scale=valid?this.baseZoom*(span/this.baseSpan):null;
+    this.zoom=this.pinchBy({
+      scale,x:(this.a[0]+this.b[0])/2,y:(this.a[1]+this.b[1])/2,
+      dx:(ax+bx)/2,dy:(ay+by)/2,range:this.range
+    });
+    if(valid)this.excess=scale-this.zoom;
     this.a=a;this.b=b;
     if(!valid||CameraPreview.sameScale(span,this.baseSpan))this.reset();
     else if(opposing)this.anchor();
   }
 }
 
+// A pick may depend on a dash in the artwork or in one of its masks. Keep the
+// last unresolved click in document coordinates while the geometry arrives.
+class CanvasPicker {
+  constructor({select,ready,canRetry,refreshHover,report}){
+    this.select=select;
+    this.ready=ready;
+    this.canRetry=canRetry;
+    this.refreshHover=refreshHover;
+    this.report=report;
+    this.job=null;
+  }
+  forgetClick(){
+    if(this.job)this.job.click=null;
+  }
+  cancel(){
+    this.job?.controller.abort();
+    this.job=null;
+  }
+  async prepare(scene){
+    if(this.job){
+      // Layer edits leave already requested geometry valid. Finish the current
+      // batch, then discover which strokes are still needed in the new stack.
+      this.forgetClick();
+      this.job.checkLayers=true;
+      return;
+    }
+    if(!this.ready())return;
+    const nodes=CanvasHitTest.pendingDashes(scene);
+    if(!nodes.length)return;
+    const job=this.job={controller:new AbortController(),click:null,checkLayers:false};
+    const batchSize=8;
+    try{
+      for(let start=0;start<nodes.length;start+=batchSize){
+        const batch=nodes.slice(start,start+batchSize);
+        const centers=await StudioGpu.dashCenters(scene,batch.map(node=>node.dashIndex),job.controller.signal);
+        if(this.job!==job)return;
+        CanvasHitTest.applyDashes(scene,batch,centers);
+        if(job.checkLayers)break;
+        if(start+batchSize<nodes.length)this.recheck(job);
+      }
+    }catch(error){
+      if(this.job!==job)return;
+      this.job=null;
+      if(error.name!=="AbortError")this.report("无法准备虚线点选："+error.message);
+      return;
+    }
+    this.job=null;
+    if(job.checkLayers)this.prepare(scene);
+    this.recheck(job);
+  }
+  recheck(job){
+    const click=job.click;
+    job.click=null;
+    if(click&&this.canRetry())click();
+    this.refreshHover();
+  }
+  at(scene,x,y,tolerance,under,click){
+    const read=onUnprepared=>{
+      if(!under)return CanvasHitTest.at(scene,x,y,tolerance,onUnprepared);
+      const hits=CanvasHitTest.stackAt(scene,x,y,tolerance,onUnprepared);
+      if(!hits.length)return null;
+      const index=hits.indexOf(LayerStack.forScene(scene).selected);
+      return hits[(Math.max(0,index)+1)%hits.length];
+    };
+    if(!this.job)return read();
+    let pending=false;
+    const item=read(()=>{pending=true;});
+    if(!pending)return item;
+    if(click){
+      const stack=LayerStack.forScene(scene),selection=stack.selected;
+      this.job.click=()=>{
+        if(stack.selected!==selection)return;
+        const result=this.at(scene,x,y,tolerance,under,true);
+        if(result!==undefined)this.select(result);
+      };
+    }
+    return undefined;
+  }
+}
+
 // Pointer positions and the click threshold are in CSS pixels. Only picking crosses
 // into document coordinates; panning and the SVG overlay share the Studio camera.
 class CanvasTools {
-  constructor(stage,toolbar,overlay,{select,pan,zoom,zoomRange,interaction,available,report}){
+  constructor(stage,toolbar,overlay,{select,pan,zoom,zoomRange,pinchBy,interaction,ready,available,report}){
     this.stage=stage;
     this.toolbar=toolbar;
     this.overlay=overlay;
     this.select=select;
     this.pan=pan;
-    this.zoom=zoom;
     this.zoomRange=zoomRange;
+    this.pinchBy=pinchBy;
     this.interaction=interaction;
+    this.ready=ready;
     this.available=available;
-    this.report=report;
-    this.preparation=null;
+    this.picker=new CanvasPicker({
+      select,ready,report,canRetry:()=>this.selecting&&document.activeElement===stage,
+      refreshHover:()=>this.scheduleHover()
+    });
     this.mode="pan";
     this.tab=null;
     this.pointers=new Map();
@@ -92,18 +178,17 @@ class CanvasTools {
     stage.addEventListener("touchstart",startPair,{passive:true});
     stage.addEventListener("touchend",startPair,{passive:true});
     stage.addEventListener("touchmove",event=>{
-      if(!this.touchPair||event.target!==stage||event.targetTouches.length!==2)return;
+      if(!this.touchPair||event.target!==stage||event.targetTouches.length!==2||!this.ready())return;
       const points=this.touchPoints(event.targetTouches);
-      const pinch=this.pinch??=new PinchGesture(this,...this.touchPair);
-      pinch.move(...points);
+      this.pinchGesture().move(...points);
       this.touchPair=points;
     },{passive:true});
     stage.addEventListener("wheel",event=>{
-      if(!this.tab)return;
+      if(!this.ready())return;
       event.preventDefault();
       if(!event.deltaY)return;
       const delta=Math.max(-200,Math.min(200,event.deltaY*(event.deltaMode===1?16:1)));
-      this.zoom(this.tab.camera.zoom*Math.exp(-delta*.003),...this.position(event));
+      zoom(this.tab.camera.zoom*Math.exp(-delta*.003),...this.position(event));
     },{passive:false});
   }
 
@@ -119,7 +204,7 @@ class CanvasTools {
     this.render();
   }
   setMode(mode){
-    if(mode===this.mode)return;
+    if(mode===this.mode||!this.ready())return;
     if(this.pointers.size)this.cancel();
     else this.clearHover();
     this.cancelPreparation();
@@ -138,46 +223,15 @@ class CanvasTools {
   }
   layersChanged(){
     this.revision++;
-    if(this.preparation){
-      this.preparation.click=null;
-      this.preparation.checkLayers=true;
-    }else this.prepareDashes();
+    this.prepareDashes();
     this.scheduleHover();
     this.render();
   }
   cancelPreparation(){
-    this.preparation?.controller.abort();
-    this.preparation=null;
+    this.picker.cancel();
   }
   prepareDashes(){
-    if(this.mode!=="select"||!this.tab||!StudioGpu.enabled)return;
-    const controller=new AbortController();
-    const job={controller,click:null};
-    const ready=CanvasHitTest.prepareDashes(this.tab.scene,controller.signal,()=>{
-      if(this.preparation!==job||job.checkLayers)return false;
-      this.recheckDashPick(job);
-      return true;
-    });
-    if(!ready)return;
-    this.preparation=job;
-    ready.then(()=>{
-      if(this.preparation!==job)return;
-      this.preparation=null;
-      // Geometry stays valid across layer edits. Reuse the completed batch,
-      // then request only the newly visible strokes, if any.
-      if(job.checkLayers)this.prepareDashes();
-      this.recheckDashPick(job);
-    },error=>{
-      if(this.preparation!==job)return;
-      this.preparation=null;
-      if(error.name!=="AbortError")this.report("无法准备虚线点选："+error.message);
-    });
-  }
-  recheckDashPick(job){
-    const click=job.click;
-    job.click=null;
-    if(click&&this.selecting&&document.activeElement===this.stage)click();
-    this.scheduleHover();
+    if(this.mode==="select"&&this.tab)this.picker.prepare(this.tab.scene);
   }
   position(event){
     const box=this.stage.getBoundingClientRect();
@@ -200,31 +254,7 @@ class CanvasTools {
   targetAt(position,under,click=false){
     const {scene,camera}=this.tab;
     const x=(position[0]-camera.panX)/camera.zoom,y=(position[1]-camera.panY)/camera.zoom;
-    const tolerance=3/camera.zoom;
-    const read=onUnprepared=>{
-      if(!under)return CanvasHitTest.at(scene,x,y,tolerance,onUnprepared);
-      const hits=CanvasHitTest.stackAt(scene,x,y,tolerance,onUnprepared);
-      if(!hits.length)return null;
-      const index=hits.indexOf(LayerStack.forScene(scene).selected);
-      return hits[(Math.max(0,index)+1)%hits.length];
-    };
-    if(!this.preparation)return read();
-    const stack=LayerStack.forScene(scene),selection=stack.selected;
-    const retry=click?()=>{
-      if(stack.selected!==selection)return;
-      const item=this.readTarget(read,retry);
-      if(item!==undefined)this.select(item);
-    }:null;
-    return this.readTarget(read,retry);
-  }
-  readTarget(read,retry){
-    if(!this.preparation)return read();
-    let partial=false;
-    const item=read(()=>{partial=true;});
-    if(!partial)return item;
-    // Reuse the original document point on the next completed batch if needed.
-    if(retry)this.preparation.click=retry;
-    return undefined;
+    return this.picker.at(scene,x,y,3/camera.zoom,under,click);
   }
   scheduleHover(){
     if(!this.selecting||!this.pointer||this.hoverFrame)return;
@@ -247,15 +277,15 @@ class CanvasTools {
   }
   clearSelection(){
     if(this.selecting){
-      if(this.preparation)this.preparation.click=null;
+      this.picker.forgetClick();
       this.select(null);
       this.scheduleHover();
     }
   }
   down(event){
-    if(!this.tab||(event.button!==0&&event.button!==1))return;
+    if(!this.ready()||(event.button!==0&&event.button!==1))return;
     event.preventDefault();
-    if(this.preparation)this.preparation.click=null;
+    this.picker.forgetClick();
     this.forgetPointer();
     this.stage.focus({preventScroll:true});
     this.stage.setPointerCapture(event.pointerId);
@@ -265,6 +295,7 @@ class CanvasTools {
     this.syncDrag();
   }
   move(event){
+    if(!this.ready())return;
     const old=this.pointers.get(event.pointerId);
     if(!old){
       if(!this.pointers.size&&!event.buttons&&event.pointerType!=="touch"){
@@ -282,9 +313,9 @@ class CanvasTools {
     const dx=position[0]-old[0],dy=position[1]-old[1];
     if(!dx&&!dy)return;
     if(this.pointers.size===2){
-      if(!this.touchPair)this.pinch??=new PinchGesture(this,...this.pointers.values());
+      const pinch=this.touchPair?null:this.pinchGesture();
       this.pointers.set(event.pointerId,position);
-      if(!this.touchPair)this.pinch.move(...this.pointers.values());
+      pinch?.move(...this.pointers.values());
       return;
     }
     this.pointers.set(event.pointerId,position);
@@ -307,6 +338,13 @@ class CanvasTools {
       this.scheduleHover();
     }
   }
+  pinchGesture(){
+    if(!this.pinch){
+      const [a,b]=this.touchPair??this.pointers.values();
+      this.pinch=new PinchGesture(a,b,this.tab.camera.zoom,this.zoomRange(),this.pinchBy);
+    }
+    return this.pinch;
+  }
   resetPinch(){this.pinch=null;}
   syncDrag(){
     this.resetPinch();
@@ -315,7 +353,7 @@ class CanvasTools {
     this.interaction();
   }
   cancel(){
-    if(this.preparation)this.preparation.click=null;
+    this.picker.forgetClick();
     this.forgetPointer();
     for(const id of this.pointers.keys()){
       if(this.stage.hasPointerCapture(id))this.stage.releasePointerCapture(id);

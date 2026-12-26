@@ -80,36 +80,48 @@
   });
   for(const i of document.querySelectorAll("[data-icon]"))i.outerHTML=glyph(i.dataset.icon);
   const about=createAboutDialog($);
-  const stage=$("stage"),nav=$("nav"),mini=$("mini"),tabList=$("documents");
+  const stage=$("stage"),tabList=$("documents");
   const toast=$("toast"),minus=$("minus"),plus=$("plus");
-  let backendRevision=0,recovering=false,mayRecoverDevice=true;
-  const aside=$("aside"),splitter=$("sidebarResize");
-  const referenceView=$("referenceView"),compareReference=$("compareReference");
-  const compact=matchMedia("(max-width:760px)"),tabs=[];
-  let activeTab=null,preview=null,openQueue=Promise.resolve(),tabId=0,exportSession=null;
-  let referenceTarget=null,reloadTarget=null,heldReference=null,maskView=null;
-  let storageWarning=false,lastOpenedAt=0;
+  let starting=true,recovering=false,mayRecoverDevice=true;
+  const tabStrip=createTabStrip(tabList,stage,$("welcomeOpen"),glyph("file"),{activate:switchTab,close:closeTab});
+  const documents=new StudioDocuments({
+    mount:mountTab,unmount:unmountTab,
+    releasePanels:scene=>sidebar.releaseScene(scene),probeSize:()=>overview.probeSize()
+  });
+  let preview=null,openQueue=Promise.resolve(),exportSession=null;
+  let reloadTarget=null;
+  let storageWarning=false;
   const drawingExtensions=[".nibl",".svg"];
   const drawingTypes=[{description:"Nibelle / SVG 画稿",accept:{"image/svg+xml":drawingExtensions}}];
   $("file").accept=$("reloadFile").accept=drawingExtensions.join(",");
-  let frameId=0,toastTimer,navScale=1,navLeft=0,navTop=0,navDirty=true;
-  let pendingComposition=null,sidebarDrag=null,navDrag=null,activationJob=null,wheelPause=0,failedView=null;
-  const canvasTools=new CanvasTools(stage,$("canvasTools"),new CanvasOverlay($("selectionOverlay")),{
-    select:selectFromCanvas,pan:panBy,zoom:setZoom,zoomRange,
-    interaction:syncInteraction,available:()=>StudioGpu.enabled&&!maskView,report:message
+  let frameId=0,toastTimer;
+  let pendingComposition=null,wheelPause=0,failedView=null;
+  const comparison=createStudioComparison($,documents,{
+    ready,queue,clearHover:()=>canvasTools.clearHover(),renderError,report:message,
+    rememberReference:tab=>saveWorkspace({tabs:[tabRecord(tab)]})
   });
-  const layers=new LayerPanel(edit=>{
+  const canvasTools=new CanvasTools(stage,$("canvasTools"),new CanvasOverlay($("selectionOverlay")),{
+    select:item=>sidebar.selectFromCanvas(item),pan:panBy,zoom:setZoom,zoomRange,pinchBy,
+    interaction:syncInteraction,ready,available:()=>ready()&&!comparison.masking,report:message
+  });
+  const overview=createStudioNavigator($,{
+    current:()=>documents.active,ready,resizing:()=>sidebar.resizing,panBy,interaction:syncInteraction,
+    forgetPointer:()=>canvasTools.forgetPointer(),
+    requestProbe:tab=>{if(!tab.probeJob&&!pendingComposition&&!preview.invalidated)updateProbe(tab);}
+  });
+  const sidebar=createStudioSidebar($,{
+    overview,changed:layersChanged,showMask:comparison.showMask,interaction:syncInteraction,
+    selectionChanged:()=>canvasTools.render(),selecting:()=>canvasTools.selecting
+  });
+  function layersChanged(edit){
     canvasTools.layersChanged();
     preview.invalidate(edit.damage);
-    activeTab.probeJob?.abort();
-    if(maskView){maskView.request?.abort();maskView.wanted=null;}
-    pendingComposition={damage:Nibelle.mergeDamage(pendingComposition?.damage,edit.damage)};$("view").dataset.quality="preview";queue();
-    brushes.sync();
-  },showMask,()=>canvasTools.render());
-  const brushes=new BrushPanel($("brushPanel"),{
-    commit:edit=>layers.commit(edit),
-    reveal:item=>{showPanel("layers");layers.reveal(item);}
-  });
+    documents.active.probeJob?.abort();
+    comparison.invalidate();
+    pendingComposition={damage:Nibelle.mergeDamage(pendingComposition?.damage,edit.damage)};
+    $("view").dataset.quality="preview";
+    queue();
+  }
   const dpr=()=>window.devicePixelRatio||1;
   const playback=new PlaybackView($("playback"),()=>{
     preview?.setCovered(document.hidden);
@@ -121,14 +133,13 @@
     else message("绘制演示未能播放，"+StudioGpu.message(error));
   });
   $("playDrawing").onclick=()=>{
-    if(!activeTab||!StudioGpu.enabled)return;
+    if(!ready())return;
     cancelInputs();
     canvasTools.cancelPreparation();
     preview.setCovered(true);
-    playback.open(activeTab.scene);
+    playback.open(documents.active.scene);
     syncInteraction();
   };
-  const sizeString=n=>n>=1048576?(n/1048576).toFixed(2)+" MB":(n/1024).toFixed(1)+" KB";
   // Keep native scrolling inside a message without starting a canvas gesture.
   for(const type of ["wheel","pointerdown","pointermove","dblclick"]){
     toast.addEventListener(type,e=>e.stopPropagation(),{passive:true});
@@ -140,7 +151,7 @@
   }
   toast.onscroll=scheduleToastHide;
   function message(text){
-    if(!activeTab&&StudioGpu.enabled){
+    if(!documents.active&&StudioGpu.enabled){
       welcomeError.textContent=text;
       return;
     }
@@ -159,164 +170,58 @@
     const {id,openedAt,name,bytes,source,handle,example,reference}=tab;
     return {id,openedAt,name,bytes,source,handle,example,reference:reference&&{name:reference.name,blob:reference.blob}};
   }
-  function placeReference(){
-    const {scene,camera:{zoom,panX,panY}}=activeTab;
-    referenceView.style.width=scene.width*zoom+"px";
-    referenceView.style.height=scene.height*zoom+"px";
-    referenceView.style.transform="translate("+panX+"px,"+panY+"px)";
-  }
-  function showReference(input){
-    if(compareReference.disabled||heldReference!==null||maskView)return false;
-    heldReference=input;
-    placeReference();
-    referenceView.hidden=false;
-    compareReference.setAttribute("aria-pressed","true");
-    queue();
-    return true;
-  }
-  function hideReference(){
-    if(heldReference===null)return;
-    const input=heldReference;
-    heldReference=null;
-    referenceView.hidden=true;
-    queue();
-    compareReference.setAttribute("aria-pressed","false");
-    if(typeof input==="number"&&compareReference.hasPointerCapture(input))compareReference.releasePointerCapture(input);
-  }
-  function showMask(item,kind){
-    canvasTools.clearHover();
-    if(maskView){
-      clearTimeout(maskView.timer);maskView.request?.abort();
-      StudioGpu.releaseSurface(maskView.canvas);maskView.canvas.remove();maskView=null;
-    }
-    queue();
-    if(!item||!activeTab)return;
-    hideReference();
-    const canvas=document.createElement("canvas");
-    canvas.id="maskView";canvas.hidden=true;canvas.setAttribute("aria-label","遮罩预览");
-    stage.insertBefore(canvas,referenceView);
-    maskView={item,kind,canvas,camera:null,wanted:null,request:null,timer:0};
-  }
-  function drawMask(camera){
-    if(!maskView)return;
-    const held=maskView,{item,kind,canvas}=held,old=held.camera,k=dpr();
-    if(old){
-      const scale=camera.s/old.s;
-      canvas.style.transformOrigin="0 0";
-      canvas.style.width=old.w/k+"px";canvas.style.height=old.h/k+"px";
-      canvas.style.transform="matrix("+[scale,0,0,scale,(camera.x-old.x*scale)/k,(camera.y-old.y*scale)/k].join(",")+")";
-    }
-    if(CameraPreview.sameCamera(held.wanted,camera))return;
-    held.wanted=camera;clearTimeout(held.timer);held.request?.abort();
-    const scene=activeTab.scene,request=held.request=new AbortController();
-    const paint=async()=>{
-      const view=new DOMMatrix([camera.s,0,0,camera.s,camera.x,camera.y]);
-      const state=JSON.parse(LayerStack.forScene(scene).renderState());
-      state.coverage={owner:item.address,kind};
-      try{
-        const image=await StudioGpu.renderBitmap(scene,camera.w,camera.h,view,JSON.stringify(state),{priority:"view",signal:request.signal});
-        if(request.signal.aborted||maskView!==held){image.close();return;}
-        canvas.width=camera.w;canvas.height=camera.h;
-        canvas.getContext("bitmaprenderer").transferFromImageBitmap(image);
-        canvas.style.width=camera.w/k+"px";canvas.style.height=camera.h/k+"px";canvas.style.transform="";
-        held.camera=camera;canvas.hidden=false;
-      }catch(error){if(!request.signal.aborted&&maskView===held)renderError(error);}
-    };
-    held.timer=setTimeout(paint,old?90:0);
-  }
-  function showTabReference(){
-    const reference=activeTab?.reference?.image?activeTab.reference:null;
-    hideReference();
-    referenceView.replaceChildren(...(reference?[reference.image]:[]));
-    compareReference.disabled=!reference;
-    compareReference.title=reference?reference.name+"（按住显示原图，松开恢复画稿）":"请先打开原图";
-  }
-  async function attachReference(tab,reference,remember){
-    if(!tab||!reference||!tabs.includes(tab))return;
-    const ticket=++tab.referenceRevision;
-    let url,image;
-    try{
-      const {name}=reference;
-      // A disk-backed File can become unreadable after it changes on disk.
-      const blob=remember?new Blob([await reference.blob.arrayBuffer()],{type:reference.blob.type}):reference.blob;
-      if(!tabs.includes(tab)||ticket!==tab.referenceRevision)return;
-      url=URL.createObjectURL(blob);image=new Image();image.alt="原图";image.src=url;
-      await image.decode();
-      if(!tabs.includes(tab)||ticket!==tab.referenceRevision)return;
-      const previous=tab.reference;
-      tab.reference={name,blob,image,url};
-      if(activeTab===tab)showTabReference();
-      if(previous?.url)URL.revokeObjectURL(previous.url);
-      if(remember)saveWorkspace({tabs:[tabRecord(tab)]});
-    }catch(e){
-      if(activeTab===tab&&ticket===tab.referenceRevision)message("打开原图失败，"+e.message);
-    }finally{
-      if(url&&tab.reference?.image!==image)URL.revokeObjectURL(url);
-    }
-  }
-  function fitScale(scene,w,h){
-    const pad=Math.min(47,w*.05,h*.08);
-    return Math.max(.001,Math.min((w-pad*2)/scene.width,(h-pad*2)/scene.height));
-  }
   function zoomRange(w=stage.clientWidth,h=stage.clientHeight,k=dpr()){
-    // Keep both fit and the scale at the start of this input reachable after a resize.
-    const fit=fitScale(activeTab.scene,w,h),from=activeTab.camera.zoom;
-    return {min:Math.min(.01/k,fit,from),max:Math.max(32/k,fit,from)};
+    return documents.active.camera.range(documents.active.scene,w,h,k);
   }
   function updateZoomButtons(w=stage.clientWidth,h=stage.clientHeight,k=dpr()){
-    if(!activeTab||!StudioGpu.enabled){
+    if(!ready()){
       minus.disabled=plus.disabled=true;
       return;
     }
-    const {min,max}=zoomRange(w,h,k),zoom=activeTab.camera.zoom;
+    const {min,max}=zoomRange(w,h,k),zoom=documents.active.camera.zoom;
     const atMin=CameraPreview.sameScale(zoom,min),atMax=CameraPreview.sameScale(zoom,max);
     if(minus.disabled!==atMin)minus.disabled=atMin;
     if(plus.disabled!==atMax)plus.disabled=atMax;
   }
   function fit(){
-    if(!activeTab)return;
-    finishNavigator();
+    if(!documents.active)return;
+    overview.finish();
     canvasTools.resetPinch();
     canvasTools.clearHover();
-    const {scene,camera}=activeTab;
-    const w=stage.clientWidth,h=stage.clientHeight;
-    camera.zoom=fitScale(scene,w,h);
-    camera.panX=(w-scene.width*camera.zoom)/2;camera.panY=(h-scene.height*camera.zoom)/2;
-    camera.fitMode=true;queue();
+    const {scene,camera}=documents.active;
+    camera.fit(scene,stage.clientWidth,stage.clientHeight);
+    queue();
   }
   function originalSize(){
-    if(!activeTab||!StudioGpu.enabled)return;
-    activeTab.camera.fitMode=false;
+    if(!ready())return;
+    documents.active.camera.fitMode=false;
     setZoom(1/dpr());
   }
-  function zoomIn(){setZoom(activeTab.camera.zoom*Math.SQRT2);}
-  function zoomOut(){setZoom(activeTab.camera.zoom/Math.SQRT2);}
-  function setZoom(scale,x,y,range){
-    if(!activeTab||!StudioGpu.enabled)return;
-    if(!range)canvasTools.resetPinch();
-    const camera=activeTab.camera;
-    const {min,max}=range??zoomRange();
-    const next=Math.max(min,Math.min(max,scale));
-    if(CameraPreview.sameScale(next,camera.zoom))return;
-    finishNavigator();
+  function zoomIn(){setZoom(documents.active.camera.zoom*Math.SQRT2);}
+  function zoomOut(){setZoom(documents.active.camera.zoom/Math.SQRT2);}
+  function setZoom(scale,x=stage.clientWidth/2,y=stage.clientHeight/2){
+    if(!ready())return;
+    canvasTools.resetPinch();
+    if(!documents.active.camera.transform({scale,x,y,range:zoomRange()}))return;
+    overview.finish();
     canvasTools.clearHover();
-    // Captured pinches already suspend refinement until the last pointer lifts.
-    if(!range){
-      clearTimeout(wheelPause);
-      wheelPause=setTimeout(()=>{wheelPause=0;syncInteraction();},150);
-      syncInteraction();
-      preview.interrupt();
+    clearTimeout(wheelPause);
+    wheelPause=setTimeout(()=>{wheelPause=0;syncInteraction();},150);
+    syncInteraction();
+    preview.interrupt();
+    queue();
+  }
+  function pinchBy(change){
+    const camera=documents.active.camera,previous=camera.zoom;
+    if(camera.transform(change)){
+      // Captured pointers already suspend refinement until the last one lifts.
+      if(camera.zoom!==previous){overview.finish();canvasTools.clearHover();}
+      queue();
     }
-    const ratio=next/camera.zoom;
-    x??=stage.clientWidth/2;y??=stage.clientHeight/2;
-    camera.panX=x-(x-camera.panX)*ratio;camera.panY=y-(y-camera.panY)*ratio;
-    camera.zoom=next;camera.fitMode=false;queue();
+    return camera.zoom;
   }
   function panBy(dx,dy){
-    if(!dx&&!dy)return;
-    const camera=activeTab.camera;
-    camera.panX+=dx;camera.panY+=dy;
-    camera.fitMode=false;queue();
+    if(documents.active.camera.transform({dx,dy}))queue();
   }
   function queue(){if(!frameId)frameId=requestAnimationFrame(draw)}
   // Keep offscreen checker tiles out of the layer while preserving their 16 CSS px phase.
@@ -327,25 +232,24 @@
     return [start,Math.max(0,Math.min(offset+length-start,viewport+2*gutter+16))];
   }
   function draw(){
-    frameId=0;if(!activeTab||!StudioGpu.enabled||playback.active)return;
-    const {scene,camera:{zoom,panX,panY}}=activeTab;
+    frameId=0;if(!ready()||playback.active)return;
+    const {scene,camera:{zoom,panX,panY}}=documents.active;
     const w=stage.clientWidth,h=stage.clientHeight,k=dpr(),camera=physicalCamera(w,h,k);
     const [left,paperWidth]=paperExtent(panX,scene.width*zoom,w);
     const [top,paperHeight]=paperExtent(panY,scene.height*zoom,h);
     const p=$("paper").style;
     p.width=paperWidth+"px";p.height=paperHeight+"px";
     p.transform="translate("+left+"px,"+top+"px)";
-    if(!referenceView.hidden)placeReference();
     canvasTools.render();
     try{
       if(pendingComposition!==null){
         const {damage}=pendingComposition;
         pendingComposition=null;
-        updateProbe(activeTab,damage);
+        updateProbe(documents.active,damage);
       }
-      preview.setCovered(Boolean(maskView)||heldReference!==null||document.hidden);
+      preview.setCovered(comparison.covered||document.hidden);
       const result=preview.draw($("view"),camera,w/camera.w,h/camera.h);
-      drawMask(camera);
+      comparison.draw(camera);
       const view=$("view");
       const quality=result.exact?"exact":"preview";
       if(view.dataset.quality!==quality)view.dataset.quality=quality;
@@ -357,345 +261,144 @@
     const label=(percent<1?Number(percent.toFixed(2)):Math.round(percent))+"%";
     if($("zoom").textContent!==label)$("zoom").textContent=label;
     updateZoomButtons(w,h,k);
-    focusbox(w,h);
+    overview.focusbox(w,h);
   }
   function renderError(error){
     if(error?.name==="AbortError")return;
     if(StudioGpu.lost){recoverRenderer(error);return;}
-    if(activeTab&&preview)failedView={scene:activeTab.scene,state:preview.state,camera:physicalCamera()};
+    if(documents.active&&preview)failedView={scene:documents.active.scene,state:preview.state,camera:physicalCamera()};
     $("status").textContent="渲染失败";message(StudioGpu.message(error));
   }
-  function focusbox(w=stage.clientWidth,h=stage.clientHeight){
-    if(!activeTab||$("aside").hidden)return;
-    const {scene,camera:{zoom,panX,panY}}=activeTab;
-    const cap=(x,b)=>Math.max(0,Math.min(b,x));
-    const left=cap(-panX/zoom,scene.width),right=cap((w-panX)/zoom,scene.width);
-    const top=cap(-panY/zoom,scene.height),bottom=cap((h-panY)/zoom,scene.height);
-    const box=$("focusbox");
-    // A zero-sized box still has a border. Only a real intersection can be grabbed.
-    if(left>=right||top>=bottom){box.hidden=true;return;}
-    if(box.hidden)box.hidden=false;
-    const f=box.style;
-    f.transform="translate("+ (navLeft+left*navScale)+"px,"+(navTop+top*navScale)+"px)";
-    f.width=(right-left)*navScale+"px";f.height=(bottom-top)*navScale+"px";
-  }
-  function thumbnail(){
-    if(!activeTab||$("aside").hidden)return;
-    if(!StudioGpu.enabled)return;
-    const {scene}=activeTab;
-    const nw=nav.clientWidth,nh=nav.clientHeight;
-    navScale=Math.min(nw/scene.width,nh/scene.height);
-    if(!navScale){finishNavigator();return;}
-    const w=scene.width*navScale,h=scene.height*navScale,k=dpr();
-    navLeft=(nw-w)/2;navTop=(nh-h)/2;
-    mini.style.cssText="width:"+w+"px;height:"+h+"px;left:"+navLeft+"px;top:"+navTop+"px";
-    focusbox();
-    const pw=Math.max(1,Math.round(w*k)),ph=Math.max(1,Math.round(h*k));
-    if(!navDirty&&(sidebarDrag||(mini.width===pw&&mini.height===ph)))return;
-    const probe=activeTab.probe;
-    if(!probe)return;
-    if(!navDirty&&(pw>probe.width+1||ph>probe.height+1)){
-      if(!activeTab.probeJob&&!pendingComposition&&!preview.invalidated)updateProbe(activeTab);
-      return;
-    }
-    if(mini.width!==pw)mini.width=pw;
-    if(mini.height!==ph)mini.height=ph;
-    const ctx=mini.getContext("2d");ctx.clearRect(0,0,pw,ph);ctx.drawImage(probe,0,0,pw,ph);
-    navDirty=false;
-  }
-  function shaderRow(doc,instance){
-    const name=PanelModel.shaderName(instance),id=instance.resource;
-    const row=UI.el("li",{tabIndex:0,dataset:{resource:id}},
-      UI.el("span",null,name),name!==id?UI.el("span.shader-id",null,id):null);
-    UI.hover(row,()=>describeBinding(doc,PanelModel.describeInstance(doc,instance)));
-    return row;
-  }
-  function renderShaders(doc){
-    const {count,groups}=PanelModel.shaderList(doc?.scene.instances??{});
-    $("shaderCount").textContent=count.toLocaleString("en-US");
-    $("shaderList").replaceChildren(...groups.map(({kind,title,items})=>
-      UI.el("section",{dataset:{kind}},
-        UI.el("h4",null,UI.el("span.lp-kind",null,UI.icon(kind)),title,
-          UI.el("span",null,items.length.toLocaleString("en-US"))),
-        UI.el("ul",null,items.map(instance=>shaderRow(doc,instance))))));
-  }
-  function stats(scene,bytes){
-    $("dims").textContent=scene.width+" × "+scene.height+" px";$("bytes").textContent=sizeString(bytes);
-    for(const id of ["paths","groups","gradients","pens"])$(id).textContent=scene.stats[id==="pens"?"brushes":id].toLocaleString("en-US");
-    $("fills").textContent=scene.stats.shapeBrushes.toLocaleString("en-US");
-    renderShaders(layers.doc);
-    brushes.open(scene,layers.doc);
-  }
-  async function makeProbe(candidate,signal){
-    const probe=document.createElement("canvas");
-    const minimum=Math.min(200/candidate.width,140/candidate.height);
-    const scale=Math.max(minimum,Math.min(nav.clientWidth*dpr()/candidate.width,nav.clientHeight*dpr()/candidate.height));
-    probe.width=Math.max(1,Math.ceil(candidate.width*scale));
-    probe.height=Math.max(1,Math.ceil(candidate.height*scale));
-    const matrix=new DOMMatrix().scale(Math.min(probe.width/candidate.width,probe.height/candidate.height));
-    try{
-      const painted=await StudioGpu.paint(candidate,probe,matrix,LayerStack.forScene(candidate).renderState(),null,{priority:"view",signal});
-      if(!painted)throw new DOMException("概览任务已取消","AbortError");
-    }
-    catch(error){StudioGpu.releaseSurface(probe);throw error;}
-    return probe;
-  }
-  async function updateProbe(tab,damage){
-    tab.probeJob?.abort();
-    const job=tab.probeJob=new AbortController(),scene=tab.scene,state=LayerStack.forScene(scene).renderState();
-    try{
-      const image=await makeProbe(scene,job.signal);
-      if(job.signal.aborted||tab.scene!==scene){releaseProbe(image);return;}
-      const old=tab.probe;
-      tab.probe=image;tab.probeState=state;
-      if(tab===activeTab){
-        const w=stage.clientWidth,h=stage.clientHeight,camera=physicalCamera(w,h);
-        if(damage===undefined)preview.setProbe(image);else preview.compose(image,camera,damage,w/camera.w,h/camera.h);
-        navDirty=true;thumbnail();queue();
-      }
-      if(old)releaseProbe(old);
-    }catch(error){if(!job.signal.aborted&&tab===activeTab)renderError(error);}
-    finally{if(tab.probeJob===job)tab.probeJob=null;}
+  function updateProbe(tab,damage){
+    documents.updateProbe(tab,image=>{
+      if(tab!==documents.active)return;
+      const w=stage.clientWidth,h=stage.clientHeight,camera=physicalCamera(w,h);
+      if(damage===undefined)preview.setProbe(image);else preview.compose(image,camera,damage,w/camera.w,h/camera.h);
+      overview.invalidate();queue();
+    }).catch(error=>{if(tab===documents.active)renderError(error);});
   }
   function physicalCamera(width=stage.clientWidth,height=stage.clientHeight,k=dpr()){
-    const {zoom,panX,panY}=activeTab.camera;
-    return {w:Math.max(1,Math.round(width*k)),h:Math.max(1,Math.round(height*k)),s:zoom*k,x:panX*k,y:panY*k};
+    return documents.active.camera.physical(width,height,k);
   }
-  function refreshTabs(){
-    for(const tab of tabs){
-      const selected=tab===activeTab;
-      tab.element.classList.toggle("active",selected);
-      tab.button.setAttribute("aria-selected",String(selected));
-      tab.button.tabIndex=selected?0:-1;
-      if(selected)tab.label.id="filename";
-      else tab.label.removeAttribute("id");
-    }
-    activeTab?.element.scrollIntoView({block:"nearest",inline:"nearest"});
-  }
+  function rendererReady(){return StudioGpu.enabled&&!StudioGpu.lost&&!recovering;}
+  // Opening files during startup is safe: openQueue waits for workspace restoration.
+  function canOpen(){return starting||rendererReady();}
+  function ready(){return Boolean(documents.active?.probe)&&rendererReady();}
   function updateReloadButton(){
     const button=$("reloadDrawing");
-    button.disabled=!activeTab||activeTab.reloading;
-    button.title=activeTab?.example?"重新加载示例画稿":
-      activeTab&&!activeTab.handle?"重新选择当前画稿文件":"重新加载当前画稿";
+    button.disabled=!ready()||documents.active.reloading;
+    button.title=documents.active?.example?"重新加载示例画稿":
+      documents.active&&!documents.active.handle?"重新选择当前画稿文件":"重新加载当前画稿";
+  }
+  function syncControls(){
+    const disabled=!ready();
+    if(!canOpen())resetFileDrag();
+    $("paper").hidden=disabled;
+    if(disabled){
+      $("motion").hidden=true;
+      $("zoom").textContent="—";
+    }
+    $("nav").inert=$("layerPanel").inert=$("brushPanel").inert=disabled;
+    for(const id of ["openReference","export","playDrawing","zoom","fit","grid","panTool","selectTool"])$(id).disabled=disabled;
+    comparison.syncControls();
+    updateZoomButtons();
+    updateReloadButton();
   }
   function updateWorkspace(){
-    const ready=Boolean(activeTab)&&StudioGpu.enabled;
-    $("emptyState").hidden=Boolean(activeTab);
-    nav.inert=$("layerPanel").inert=!activeTab;
-    if(!activeTab){
+    $("emptyState").hidden=Boolean(documents.active);
+    if(!documents.active){
       $("emptyState").scrollTop=0;
       toast.hidden=true;
-    }else if(ready)welcomeError.textContent="";
-    $("paper").hidden=!ready;
-    for(const id of ["openReference","export","playDrawing","zoom","fit","grid","panTool","selectTool"])$(id).disabled=!ready;
-    updateZoomButtons();
-    $("status").textContent=ready?"正在渲染…":"请打开文件";
-    if(!ready)$("zoom").textContent="—";
-    updateReloadButton();
-    thumbnail();
+    }else if(ready())welcomeError.textContent="";
+    syncControls();
+    if(rendererReady())$("status").textContent=documents.active?"正在渲染…":"请打开文件";
+    overview.invalidate();
   }
-  async function activateTab(tab){
-    activationJob?.controller.abort();activationJob=null;
-    if(tab===activeTab)return true;
-    if(tab&&!tab.probe){
-      const job=activationJob={tab,controller:new AbortController()},scene=tab.scene;
-      const state=LayerStack.forScene(scene).renderState();
-      try{
-        const image=await makeProbe(scene,job.controller.signal);
-        if(!tabs.includes(tab)||tab.scene!==scene||job!==activationJob){releaseProbe(image);return false;}
-        tab.probe=image;tab.probeState=state;
-      }finally{if(activationJob===job)activationJob=null;}
-    }
-    if(activeTab)activeTab.panelState=layers.save();
-    mountTab(tab,tab?.probe);
-    return true;
-  }
-  function mountTab(tab,probe){
+  function unmountTab(nextScene){
+    const saved=sidebar.save();
     playback.close();
-    if(exportSession&&exportSession.scene!==tab?.scene&&exportDialog.open)exportDialog.close();
-    finishNavigator();
-    finishSidebarResize();
-    showMask(null);
+    if(exportSession&&exportSession.scene!==nextScene&&exportDialog.open)exportDialog.close();
+    overview.finish();
+    sidebar.cancel();
+    comparison.showMask(null);
     preview?.dispose();
-    preview=null;pendingComposition=null;navDirty=true;failedView=null;
-    activeTab=tab;
+    preview=null;pendingComposition=null;failedView=null;
+    clearTimeout(wheelPause);wheelPause=0;
+    return saved;
+  }
+  function mountTab(tab){
     canvasTools.open(tab);
-    showTabReference();
+    comparison.open();
     if(tab){
-      const oldView=$("view");const fresh=oldView.cloneNode(false);fresh.style.transform="";fresh.dataset.quality="preview";oldView.replaceWith(fresh);
-      layers.open(tab.scene,tab.panelState);
-      preview=new GpuCameraPreview(tab.scene,queue,probe,renderError);
-      if(tab.probeState!==LayerStack.forScene(tab.scene).renderState()){
-        preview.invalidate(null);pendingComposition={damage:null};
+      sidebar.open(tab.scene,tab.bytes,tab.panelState);
+      if(tab.probe){
+        const oldView=$("view"),fresh=oldView.cloneNode(false);
+        fresh.style.transform="";fresh.dataset.quality="preview";oldView.replaceWith(fresh);
+        preview=new GpuCameraPreview(tab.scene,queue,tab.probe.image,renderError);
+        if(tab.probe.state!==LayerStack.forScene(tab.scene).renderState()){
+          preview.invalidate(null);pendingComposition={damage:null};
+        }
       }
-      stats(tab.scene,tab.bytes);
       syncInteraction();
       stage.setAttribute("role","tabpanel");
       stage.tabIndex=0;
       stage.setAttribute("aria-label","作品画布，拖动平移，滚轮缩放");
-      stage.setAttribute("aria-labelledby",tab.button.id);
     }else{
-      for(const field of $("documentPanel").querySelectorAll("dd"))field.textContent="—";
-      renderShaders(null);
-      brushes.close();
-      layers.close();mini.width=mini.height=1;
+      sidebar.close();
       stage.removeAttribute("role");
       stage.removeAttribute("tabindex");
       stage.removeAttribute("aria-label");
-      stage.removeAttribute("aria-labelledby");
     }
     updateWorkspace();
-    refreshTabs();
+    tabStrip.select(tab?.id??null);
     if(tab){
       if(tab.camera.fitMode)fit();else queue();
     }
   }
   async function selectTab(tab){
-    try{return await activateTab(tab)}
+    try{return await documents.activate(tab)}
     catch(e){if(e.name!=="AbortError")message("打开失败，"+e.message);return false}
   }
-  function tabControlVisible(button){
-    const strip=tabList.getBoundingClientRect();
-    const box=button.getBoundingClientRect();
-    // Scrolling to an edge can leave a fractional pixel outside the strip.
-    return box.left>=strip.left-1&&box.right<=strip.right+1;
+  async function closeTab(id,preserve=false){
+    const tab=documents.find(id);
+    if(!tab)return;
+    if(tab===documents.active&&!await selectTab(documents.neighbor(tab)))return;
+    if(!documents.remove(tab))return;
+    tabStrip.remove(id,preserve);
+    saveWorkspace({removeId:id,activeId:documents.active?.id??null});
   }
-  function revealIfClipped(tab,control){
-    if(tabControlVisible(control))return false;
-    tab.element.scrollIntoView({block:"nearest",inline:"nearest"});
-    return true;
-  }
-  function restoreTabFocus(focused,removed,index){
-    // A surviving tab can slide offscreen. Never redirect Delete to another drawing.
-    if(focused.isConnected&&tabControlVisible(focused))return;
-    if(!focused.isConnected){
-      const control=focused===removed.close?"close":"button";
-      for(const tab of [tabs[index],tabs[index-1]]){
-        if(tab&&tabControlVisible(tab[control]))return tab[control].focus({preventScroll:true});
-      }
-    }
-    (activeTab?stage:$("welcomeOpen")).focus({preventScroll:true});
-  }
-  async function closeTab(tab,{preserveTabStrip=false}={}){
-    let index=tabs.indexOf(tab);
-    if(index<0)return;
-    if(tab===activeTab&&!await selectTab(tabs[index+1]??tabs[index-1]??null))return;
-    index=tabs.indexOf(tab);if(index<0||tab===activeTab)return;
-    const focused=document.activeElement;
-    const restore=preserveTabStrip&&tabList.contains(focused)&&focused!==tabList;
-    tabs.splice(index,1);releaseTabRendering(tab);
-    tab.element.remove();
-    if(tab.reference?.url)URL.revokeObjectURL(tab.reference.url);
-    saveWorkspace({removeId:tab.id,activeId:activeTab?.id??null});
-    if(!preserveTabStrip){
-      refreshTabs();
-      (activeTab?.button??$("welcomeOpen")).focus({preventScroll:true});
-    }else if(restore)restoreTabFocus(focused,tab,index);
-  }
-  function releaseTabRendering(tab){
-    if(activationJob?.tab===tab){activationJob.controller.abort();activationJob=null;}
-    tab.probeJob?.abort();
-    if(tab.probe)releaseProbe(tab.probe);
-    tab.probe=null;tab.probeJob=null;
-    layers.releaseScene(tab.scene);brushes.releaseScene(tab.scene);
-    StudioGpu.release(tab.scene);
-  }
-  function addTab(scene,record,probe=null){
-    const {name,bytes,source,handle,example}=record,id=record.id??crypto.randomUUID();
-    const openedAt=record.openedAt??Math.max(Date.now(),lastOpenedAt+1);
-    lastOpenedAt=Math.max(lastOpenedAt,openedAt);
-    const tab={id,openedAt,scene,name,bytes,source,handle,example,camera:{zoom:1,panX:0,panY:0,fitMode:true},
-      panelState:{},reference:null,referenceRevision:0,reloading:false,probe,probeState:probe&&LayerStack.forScene(scene).renderState(),probeJob:null};
-    const element=document.createElement("div"),button=document.createElement("button"),close=document.createElement("button");
-    element.className="document-tab";element.setAttribute("role","presentation");
-    button.type=close.type="button";
-    button.id="document-tab-"+(++tabId);
-    button.setAttribute("role","tab");button.setAttribute("aria-controls","stage");
-    button.innerHTML=glyph("file")+"<span></span>";
-    const label=button.lastElementChild;
-    label.textContent=name;button.title=scene.title?scene.title:name;
-    close.className="close-tab";close.textContent="×";
-    close.title=close.ariaLabel="关闭 "+name;
-    button.onclick=()=>switchTab(tab);
-    close.onclick=e=>{
-      if(e.detail===0&&revealIfClipped(tab,element))return;
-      closeTab(tab);
-    };
-    close.onkeydown=e=>{
-      if(e.repeat&&(e.key==="Enter"||e.key===" "))e.preventDefault();
-    };
-    element.onmousedown=e=>{if(e.button===1)e.preventDefault();};
-    element.onauxclick=e=>{
-      if(e.button!==1)return;
-      e.preventDefault();
-      closeTab(tab,{preserveTabStrip:tab!==activeTab});
-    };
-    Object.assign(tab,{element,button,close,label});
-    element.append(button,close);tabList.append(element);
-    tabs.push(tab);
+  function addTab(scene,record,probe){
+    const tab=documents.add(scene,record,probe);
+    tabStrip.add(tab.id,tab.name,scene.title);
     return tab;
   }
-  async function switchTab(tab){
+  async function switchTab(id){
+    const tab=documents.find(id);
+    if(!tab)return false;
     if(!await selectTab(tab))return false;
     saveWorkspace({activeId:tab.id});
     return true;
-  }
-  tabList.addEventListener("wheel",e=>{
-    const mode=e.deltaMode;
-    if(e.deltaX||!e.deltaY||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey)return;
-    const {clientWidth,scrollWidth,scrollLeft}=tabList;
-    if(scrollWidth<=clientWidth)return;
-    const unit=mode===WheelEvent.DOM_DELTA_LINE?parseFloat(getComputedStyle(tabList).lineHeight):
-      mode===WheelEvent.DOM_DELTA_PAGE?clientWidth:1;
-    tabList.scrollLeft=scrollLeft+e.deltaY*unit;
-    if(tabList.scrollLeft!==scrollLeft)e.preventDefault();
-  },{passive:false});
-  tabList.onkeydown=async e=>{
-    const index=tabs.findIndex(tab=>tab.button===e.target);
-    if(index<0)return;
-    if(e.key==="Delete"){
-      e.preventDefault();
-      if(e.repeat)return;
-      const tab=tabs[index];
-      if(!revealIfClipped(tab,tab.button))closeTab(tab);
-      return;
-    }
-    const next={ArrowLeft:(index+tabs.length-1)%tabs.length,ArrowRight:(index+1)%tabs.length,Home:0,End:tabs.length-1}[e.key];
-    if(next===undefined)return;
-    e.preventDefault();
-    const tab=tabs[next];
-    if(await switchTab(tab))tab.button.focus({preventScroll:true});
-  };
-  async function readDrawing(file,handle){
-    const source=await file.arrayBuffer();
-    const scene=await StudioGpu.open(source,file.name);
-    try{return {scene,record:{name:file.name,bytes:file.size,source,handle},probe:await makeProbe(scene)};}
-    catch(error){StudioGpu.release(scene);throw error;}
   }
   async function openEntry({file,handle,example}){
     const selected=await handle;
     const fileHandle=selected?.kind==="file"?selected:null;
     const source=file??(fileHandle&&await fileHandle.getFile());
     if(!source)throw Error("请选择画稿文件");
-    const drawing=await readDrawing(source,fileHandle);
+    const drawing=await documents.read(source,fileHandle);
     drawing.record.example=example;
     return drawing;
-  }
-  function releaseProbe(probe){
-    StudioGpu.releaseSurface(probe);
-    probe.width=probe.height=1;
   }
   function welcomeControls(busy,example=false){
     if(busy&&StudioGpu.enabled)welcomeError.textContent="";
     $("welcomeOpen").querySelector("span").textContent=busy&&!example?"正在打开…":"打开文件";
-    for(const button of document.querySelectorAll("#open,#welcome button"))button.disabled=busy||!StudioGpu.enabled;
+    for(const button of document.querySelectorAll("#open,#welcome button"))button.disabled=busy||!canOpen();
   }
   function openFiles(entries){
     if(!entries.length)return;
     StudioExamples.cancelPending();
     const trigger=welcome.contains(document.activeElement)?document.activeElement:null;
     openQueue=openQueue.then(async()=>{
-      if(!activeTab)welcomeControls(true,entries[0].example);
+      if(!documents.active)welcomeControls(true,entries[0].example);
       const opened=[],failures=[];
       for(const entry of entries){
         try{opened.push(await openEntry(entry))}
@@ -706,18 +409,19 @@
       }
       const added=opened.map(({scene,record,probe})=>addTab(scene,record,probe));
       if(added.length){
-        await activateTab(added.at(-1));
-        saveWorkspace({tabs:added.map(tabRecord),activeId:activeTab.id});
-      }else if(!activeTab)$("status").textContent=StudioGpu.enabled?"请打开文件":"GPU 不可用";
+        await documents.activate(added.at(-1));
+        saveWorkspace({tabs:added.map(tabRecord),activeId:documents.active.id});
+      }else if(!documents.active)$("status").textContent=StudioGpu.enabled?"请打开文件":"GPU 不可用";
       if(failures.length)message("打开失败，"+failures.join(" / "));
       else if(!storageWarning)toast.hidden=true;
     }).catch(e=>message("打开失败，"+StudioGpu.message(e))).finally(()=>{
       welcomeControls(false);
-      if(trigger&&document.activeElement===document.body)(activeTab?.button??trigger).focus();
+      if(trigger&&document.activeElement===document.body)tabStrip.focusActive(trigger);
     });
     return openQueue;
   }
   async function pickDrawings(){
+    if(!canOpen())return;
     StudioExamples.cancelPending();
     if(typeof window.showOpenFilePicker!=="function"){$("file").click();return}
     try{
@@ -729,31 +433,28 @@
     }
   }
   async function replaceDrawing(tab,read){
-    if(!tabs.includes(tab)||tab.reloading)return;
+    if(!documents.has(tab)||tab.reloading)return;
     tab.reloading=true;
     updateReloadButton();
     try{
       const {file,handle}=await read();
-      if(!tabs.includes(tab))return;
+      if(!documents.has(tab))return;
       if(file.name!==tab.name)throw Error("请选择当前画稿 "+tab.name);
-      const {scene,record,probe}=await readDrawing(file,handle);
-      if(!tabs.includes(tab)){releaseProbe(probe);StudioGpu.release(scene);return}
-      if(activeTab===tab){playback.close();preview.dispose();preview=null;}
-      releaseTabRendering(tab);Object.assign(tab,record,{scene,probe,probeState:LayerStack.forScene(scene).renderState(),panelState:{}});
-      tab.button.title=scene.title?scene.title:tab.name;
-      if(activeTab===tab)mountTab(tab,probe);
+      const drawing=await documents.read(file,handle);
+      if(!documents.replace(tab,drawing))return;
+      tabStrip.setTitle(tab.id,tab.scene.title||tab.name);
       saveWorkspace({tabs:[tabRecord(tab)]});
-      if(activeTab===tab)message("已重新加载 "+tab.name);
+      if(documents.active===tab)message("已重新加载 "+tab.name);
     }catch(e){
-      if(e.name!=="AbortError"&&activeTab===tab)message("重新加载失败，"+StudioGpu.message(e));
+      if(e.name!=="AbortError"&&documents.active===tab)message("重新加载失败，"+StudioGpu.message(e));
     }finally{
       tab.reloading=false;
       updateReloadButton();
     }
   }
   function reloadCurrent(){
-    const tab=activeTab;
-    if(!tab||tab.reloading)return;
+    const tab=documents.active;
+    if(!ready()||tab.reloading)return;
     if(tab.example){
       replaceDrawing(tab,()=>({file:new File([tab.source],tab.name),handle:null}));
       return;
@@ -770,7 +471,7 @@
         }
         return {file:await handle.getFile(),handle};
       }catch(e){
-        if(tabs.includes(tab)&&tab.handle===handle&&["NotFoundError","NotAllowedError","SecurityError"].includes(e.name)){
+        if(documents.has(tab)&&tab.handle===handle&&["NotFoundError","NotAllowedError","SecurityError"].includes(e.name)){
           tab.handle=null;saveWorkspace({tabs:[tabRecord(tab)]});
           throw Error("无法直接读取原文件。再次点击刷新可重新选择这份画稿");
         }
@@ -792,9 +493,9 @@
           }
         }catch(e){failures.push(record.name+"（"+StudioGpu.message(e)+"）")}
       }
-      const preferred=tabs.find(tab=>tab.id===activeId)??tabs.at(-1);
-      if(preferred&&!await selectTab(preferred))refreshTabs();
-      for(const [tab,reference] of references)attachReference(tab,reference,false);
+      const preferred=documents.find(activeId)??documents.tabs.at(-1);
+      if(preferred&&!await selectTab(preferred))tabStrip.select(documents.active?.id??null);
+      for(const [tab,reference] of references)comparison.restore(tab,reference);
       if(failures.length)message("未能恢复，"+failures.join(" / "));
     }catch(e){storageError(e)}
   }
@@ -815,42 +516,18 @@
     reloadTarget=null;e.target.value="";
     if(tab&&file)replaceDrawing(tab,async()=>({file,handle:null}));
   };
-  $("openReference").onclick=()=>{
-    referenceTarget=activeTab;
-    $("referenceFile").click();
-  };
-  $("referenceFile").oncancel=()=>{referenceTarget=null};
-  $("referenceFile").onchange=e=>{
-    const file=e.target.files[0];
-    if(file)attachReference(referenceTarget??activeTab,{name:file.name,blob:file},true);
-    referenceTarget=null;e.target.value="";
-  };
-  compareReference.onpointerdown=e=>{
-    if(e.button===0&&showReference(e.pointerId))compareReference.setPointerCapture(e.pointerId);
-  };
-  function finishReferencePointer(e){
-    if(heldReference===e.pointerId)hideReference();
-  }
-  compareReference.onpointerup=compareReference.onpointercancel=compareReference.onlostpointercapture=finishReferencePointer;
-  compareReference.onkeydown=e=>{
-    if(e.key!==" "&&e.key!=="Enter")return;
-    e.preventDefault();
-    if(!e.repeat)showReference(e.key);
-  };
-  compareReference.onkeyup=e=>{
-    if(heldReference!==e.key)return;
-    e.preventDefault();
-    hideReference();
-  };
-  compareReference.onblur=hideReference;
   let dragCount=0;
+  function resetFileDrag(){
+    dragCount=0;
+    $("drop").hidden=true;
+  }
   for(const type of ["dragenter","dragover","dragleave","drop"])window.addEventListener(type,e=>{
     if(!e.dataTransfer.types.includes("Files"))return;e.preventDefault();
-    if($("aboutDialog").open||playback.active)return;
+    if($("aboutDialog").open||playback.active||!canOpen())return;
     if(type==="dragenter"){dragCount++;$("drop").hidden=false}
-    if(type==="dragleave"&&--dragCount<=0){dragCount=0;$("drop").hidden=true}
+    if(type==="dragleave"&&--dragCount<=0)resetFileDrag();
     if(type==="drop"){
-      dragCount=0;$("drop").hidden=true;
+      resetFileDrag();
       const entries=Array.from(e.dataTransfer.items).filter(item=>item.kind==="file").map(item=>({
         file:item.getAsFile(),handle:item.getAsFileSystemHandle?.().catch(()=>null)
       }));
@@ -860,180 +537,31 @@
   $("fit").onclick=fit;$("zoom").onclick=originalSize;
   plus.onclick=zoomIn;minus.onclick=zoomOut;
   $("grid").onclick=()=>{$("grid").setAttribute("aria-pressed",$("paper").classList.toggle("checked"))};
-  function sidebarWidth(){
-    return Math.round(aside.getBoundingClientRect().width);
-  }
-  function sidebarLimits(){
-    const width=aside.parentElement.clientWidth;
-    const max=Math.min(620,Math.round(compact.matches?width*.9:width-320));
-    return {min:Math.min(230,max),max};
-  }
-  function updateSidebarHandle(width=sidebarWidth(),{min,max}=sidebarLimits()){
-    if(aside.hidden)return;
-    splitter.setAttribute("aria-valuemin",min);
-    splitter.setAttribute("aria-valuemax",max);
-    splitter.setAttribute("aria-valuenow",width);
-    splitter.setAttribute("aria-valuetext",width+" 像素");
-  }
-  function setSidebarWidth(width){
-    const limits=sidebarLimits();
-    const next=Math.max(limits.min,Math.min(limits.max,Math.round(width)));
-    aside.style.width=next+"px";
-    updateSidebarHandle(next,limits);
-  }
-  function applySidebarDrag(){
-    const drag=sidebarDrag;
-    drag.frame=0;
-    setSidebarWidth(drag.width+drag.x-drag.latestX);
-  }
-  function finishSidebarResize(event){
-    if(!sidebarDrag||(event&&event.pointerId!==sidebarDrag.id))return;
-    const {id,frame,latestX}=sidebarDrag;
-    cancelAnimationFrame(frame);
-    if(event?.type==="pointerup")sidebarDrag.latestX=event.clientX;
-    if(frame||sidebarDrag.latestX!==latestX)applySidebarDrag();
-    sidebarDrag=null;
-    document.body.classList.remove("resizing-sidebar");
-    if(splitter.hasPointerCapture(id))splitter.releasePointerCapture(id);
-    syncInteraction();
-    requestAnimationFrame(thumbnail);
-  }
-  splitter.onpointerdown=e=>{
-    if(e.button!==0||sidebarDrag||navDrag)return;
-    e.preventDefault();splitter.focus({preventScroll:true});
-    sidebarDrag={id:e.pointerId,x:e.clientX,latestX:e.clientX,width:sidebarWidth(),frame:0};
-    syncInteraction();
-    splitter.setPointerCapture(e.pointerId);
-    document.body.classList.add("resizing-sidebar");
-  };
-  splitter.onpointermove=e=>{
-    if(sidebarDrag?.id!==e.pointerId)return;
-    sidebarDrag.latestX=e.clientX;
-    if(!sidebarDrag.frame)sidebarDrag.frame=requestAnimationFrame(applySidebarDrag);
-  };
-  splitter.onpointerup=splitter.onpointercancel=splitter.onlostpointercapture=finishSidebarResize;
-  splitter.ondblclick=e=>{
-    if(e.button!==0)return;
-    aside.style.removeProperty("width");
-    updateSidebarHandle();
-  };
-  splitter.onkeydown=e=>{
-    const {min,max}=sidebarLimits(),width=sidebarWidth();
-    const next={ArrowLeft:width+16,ArrowRight:width-16,Home:min,End:max}[e.key];
-    if(next===undefined)return;
-    e.preventDefault();setSidebarWidth(next);
-  };
-  function sidebar(show){
-    const wasHidden=aside.hidden;
-    if(!show){finishNavigator();finishSidebarResize();}
-    aside.hidden=!show;
-    layers.syncThumbnails();brushes.refresh();
-    $("info").setAttribute("aria-expanded",String(show));
-    if(show){
-      updateSidebarHandle();thumbnail();
-      if(wasHidden&&canvasTools.selecting)layers.scrollToSelected();
-    }
-  }
-  // The sidebar shows one page at a time; the choice is shared by every drawing.
-  const sidePages={layers:["layerTab","layerPanel"],brushes:["brushTab","brushPanel"],info:["infoTab","documentPanel"]};
-  function showPanel(name){
-    for(const [page,[tab,panel]] of Object.entries(sidePages)){
-      $(panel).hidden=page!==name;
-      $(tab).setAttribute("aria-pressed",String(page===name));
-    }
-    layers.syncThumbnails();brushes.refresh();
-  }
-  function selectFromCanvas(item){
-    if(!item){layers.select(null);return;}
-    if($("layerPanel").hidden)showPanel("layers");
-    layers.reveal(item,{focus:false});
-  }
-  for(const [page,[tab]] of Object.entries(sidePages))$(tab).onclick=()=>showPanel(page);
-  $("info").onclick=()=>sidebar($("aside").hidden);$("hide").onclick=()=>sidebar(false);
-  compact.addEventListener("change",()=>sidebar(!compact.matches));
   function syncInteraction(){
-    const dragging=canvasTools.dragging||Boolean(sidebarDrag||navDrag?.moving);
+    const dragging=canvasTools.dragging||sidebar.resizing||overview.moving;
     preview?.setDragging(dragging);
-    const busy=dragging||Boolean(wheelPause)||recovering||playback.active;
-    layers.thumbnails?.setPaused(busy);brushes.setPaused(busy);
+    const busy=dragging||Boolean(wheelPause)||!rendererReady()||playback.active;
+    sidebar.setPaused(busy);
   }
-  function cancelInputs(){canvasTools.cancel();hideReference();layers.cancelInteraction();finishNavigator();finishSidebarResize();}
+  function cancelInputs(){canvasTools.cancel();comparison.hideReference();sidebar.cancel();overview.finish();}
   window.addEventListener("blur",cancelInputs);
   document.addEventListener("visibilitychange",()=>{
     if(document.hidden)cancelInputs();
     if(document.hidden&&playback.active)playback.player.play(false);
-    preview?.setCovered(Boolean(maskView)||heldReference!==null||document.hidden||playback.active);
+    preview?.setCovered(comparison.covered||document.hidden||playback.active);
     queue();
-    layers.syncThumbnails();brushes.refresh();
+    sidebar.visibilityChanged();
   });
-  stage.ondblclick=()=>{if(canvasTools.mode==="pan")fit();};
-  // Project into the scaled drawing, including the part outside the current view.
-  function navigatorPoint(e){
-    const b=mini.getBoundingClientRect(),{scene,camera}=activeTab;
-    const u=Math.max(0,Math.min(1,(e.clientX-b.left)/b.width));
-    const v=Math.max(0,Math.min(1,(e.clientY-b.top)/b.height));
-    return {x:u*scene.width*camera.zoom,y:v*scene.height*camera.zoom};
-  }
-  function locatePoint({x,y},grab){
-    const {scene,camera}=activeTab;
-    if(grab){
-      // A clipped view can start beyond the edge. Keep that position reachable
-      // for the whole drag, even when the drawn border exceeds the viewport.
-      const shift=(start,delta,length)=>{
-        const min=Math.min(0,start),max=Math.max(length,start);
-        return Math.max(min,Math.min(max,start+delta));
-      };
-      x=shift(grab.centerX,x-grab.x,scene.width*camera.zoom);
-      y=shift(grab.centerY,y-grab.y,scene.height*camera.zoom);
-    }
-    panBy(stage.clientWidth/2-x-camera.panX,stage.clientHeight/2-y-camera.panY);
-  }
-  mini.onpointerdown=e=>{
-    if(!activeTab||!StudioGpu.enabled||!e.isPrimary||e.button!==0||sidebarDrag||navDrag)return;
-    canvasTools.forgetPointer();
-    const point=navigatorPoint(e),{camera}=activeTab,box=$("focusbox").getBoundingClientRect();
-    const inside=e.clientX>=box.left&&e.clientX<box.right&&e.clientY>=box.top&&e.clientY<box.bottom;
-    const grab=inside?{...point,centerX:stage.clientWidth/2-camera.panX,centerY:stage.clientHeight/2-camera.panY}:null;
-    navDrag={id:e.pointerId,x:e.clientX,y:e.clientY,grab,moving:false};
-    mini.setPointerCapture(e.pointerId);
-    if(!inside)locatePoint(point);
-  };
-  function moveNavigator(e){
-    const drag=navDrag;
-    if(drag?.id!==e.pointerId)return;
-    if(!drag.moving){
-      if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<=(drag.grab?4:0)){
-        if(e.type==="pointerup"&&drag.grab)locatePoint(navigatorPoint(e));
-        return;
-      }
-      drag.moving=true;
-      mini.classList.add("dragging");
-      syncInteraction();
-    }
-    locatePoint(navigatorPoint(e),drag.grab);
-  }
-  function finishNavigator(e){
-    if(!navDrag||(e&&navDrag.id!==e.pointerId))return;
-    if(e?.type==="pointerup")moveNavigator(e);
-    const {id,moving}=navDrag;
-    navDrag=null;
-    if(mini.hasPointerCapture(id))mini.releasePointerCapture(id);
-    if(moving){
-      mini.classList.remove("dragging");
-      syncInteraction();
-    }
-  }
-  mini.onpointermove=moveNavigator;
-  mini.onpointerup=mini.onpointercancel=mini.onlostpointercapture=finishNavigator;
+  stage.ondblclick=()=>{if(ready()&&canvasTools.mode==="pan")fit();};
   window.addEventListener("keydown",e=>{
     if(e.isComposing||playback.active||$("aboutDialog").open||$("exportDialog").open||["INPUT","SELECT","TEXTAREA"].includes(e.target.tagName))return;
     if(e.key==="Alt")canvasTools.altChanged(true);
     if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="o"){e.preventDefault();pickDrawings();return}
-    if(!activeTab||e.ctrlKey||e.metaKey||e.altKey)return;
+    if(!ready()||e.ctrlKey||e.metaKey||e.altKey)return;
     if(e.key.toLowerCase()==="h")canvasTools.setMode("pan");
     if(e.key.toLowerCase()==="v")canvasTools.setMode("select");
     if(e.key==="Escape"){
-      if(e.repeat||layers.cancelGesture()||UI.hideCard())return;
+      if(e.repeat||sidebar.cancelGesture()||UI.hideCard())return;
       canvasTools.clearSelection();
     }
     if(e.key==="f"||e.key==="F")fit();
@@ -1083,9 +611,9 @@
     saveButton.textContent=busy?"正在渲染…":"保存 PNG";
   }
   $("export").onclick=()=>{
-    if(!activeTab)return;
+    if(!ready())return;
     exportSession?.controller.abort();
-    exportSession={scene:activeTab.scene,name:activeTab.name,busy:false,controller:new AbortController()};
+    exportSession={scene:documents.active.scene,name:documents.active.name,busy:false,controller:new AbortController()};
     ratio.value="1";updateOutput();exportDialog.showModal();
   };
   exportDialog.onclose=()=>{
@@ -1095,7 +623,7 @@
   saveButton.onclick=async()=>{
     if(!exportSession||saveButton.disabled)return;
     const session=exportSession,k=Number(ratio.value);
-    const current=()=>exportSession===session&&exportDialog.open&&activeTab?.scene===session.scene;
+    const current=()=>exportSession===session&&exportDialog.open&&documents.active?.scene===session.scene;
     session.busy=true;updateOutput();
     try{
       // Present the busy state before GPU readback.
@@ -1111,83 +639,73 @@
     finally{if(exportSession===session){session.busy=false;updateOutput()}}
   };
   function resize(){
-    if(!sidebarDrag&&!aside.hidden)updateSidebarHandle();
-    if(activeTab?.camera.fitMode)fit();
-    else if(activeTab){canvasTools.resetPinch();queue();}
+    sidebar.resize();
+    if(documents.active?.camera.fitMode)fit();
+    else if(documents.active){canvasTools.resetPinch();queue();}
   }
   new ResizeObserver(resize).observe(stage);
-  new ResizeObserver(thumbnail).observe(nav);
   window.addEventListener("resize",resize);
   function syncRendererControls(reason=""){
     welcomeError.textContent=reason?"GPU 不可用，"+reason:"";
     welcomeControls(false);
-    $("export").disabled=!activeTab||!StudioGpu.enabled;
-    updateZoomButtons();
-    $("playDrawing").disabled=$("panTool").disabled=$("selectTool").disabled=$("export").disabled;
+    syncControls();
     if(reason){
       about.failed(reason);
       canvasTools.cancel();canvasTools.render();
-      $("motion").hidden=true;
       $("status").textContent="GPU 不可用";
-      if(activeTab)message("GPU 不可用，"+reason);
+      if(documents.active)message("GPU 不可用，"+reason);
     }else about.ready(StudioGpu.adapterInfo);
   }
-  async function refreshBackend(){
-    if(!activeTab)return;
-    const tab=activeTab;
-    for(const entry of tabs){
-      entry.probeJob?.abort();GpuCameraPreview.releaseScene(entry.scene);
-      if(entry!==tab&&entry.probe){releaseProbe(entry.probe);entry.probe=null;}
-    }
-    const scene=tab.scene,state=LayerStack.forScene(scene).renderState();
-    const current=()=>activeTab===tab&&tab.scene===scene;
-    let image;
-    try{image=await makeProbe(scene);}
-    catch(error){
-      if(!current()&&!StudioGpu.lost)return;
-      throw error;
-    }
-    if(!current()){releaseProbe(image);return;}
-    const old=tab.probe;
-    tab.probe=image;tab.probeState=state;
-    tab.panelState=layers.save();mountTab(tab,image);
-    if(old)releaseProbe(old);
-  }
-  async function chooseRenderer(value,save){
-    const ticket=++backendRevision;
-    if(save)mayRecoverDevice=true;
+  async function startRenderer(){
     let reason="";
-    try{await StudioGpu.choose(value,save);}
-    catch(error){if(ticket!==backendRevision)return;StudioGpu.disable();reason=StudioGpu.message(error);}
-    if(ticket!==backendRevision)return;
-    syncRendererControls(reason);if(StudioGpu.enabled)await refreshBackend();
-
+    try{await StudioGpu.choose();}
+    catch(error){StudioGpu.disable();reason=StudioGpu.message(error);}
+    starting=false;
+    syncRendererControls(reason);
   }
   async function recoverRenderer(error){
     if(recovering)return;
-    StudioExamples.cancelPending();
-    canvasTools.cancel();
-    finishNavigator();
     recovering=true;
+    StudioExamples.cancelPending();
+    const retry=StudioGpu.lost&&mayRecoverDevice;
+    StudioGpu.disable();
+    about.recovering();
+    cancelInputs();
+    canvasTools.cancelPreparation();
+    playback.close();
+    if(exportDialog.open)exportDialog.close();
+    preview?.cancelRefinement();
+    sidebar.suspend();
+    welcomeControls(false);
+    syncControls();
+    $("status").textContent="正在恢复渲染器…";
+    let reason="";
     try{
-      const lost=StudioGpu.lost;StudioGpu.disable();about.recovering();
-      updateZoomButtons();
-      playback.close();$("playDrawing").disabled=true;
-      preview?.cancelRefinement();layers.thumbnails?.disconnect();brushes.setPaused(true);
-      $("status").textContent="正在恢复渲染器…";$("export").disabled=true;
-      if(lost&&mayRecoverDevice){mayRecoverDevice=false;await chooseRenderer(StudioGpu.preference,false);return;}
-      syncRendererControls(StudioGpu.message(error));
-    }catch(failure){StudioGpu.disable();syncRendererControls(StudioGpu.message(failure));}
-    finally{recovering=false;if(StudioGpu.enabled)syncInteraction();}
+      if(!retry)reason=StudioGpu.message(error);
+      else{
+        mayRecoverDevice=false;
+        await StudioGpu.choose();
+        await documents.refreshBackend();
+        if(StudioGpu.lost)throw Error("GPU 设备已丢失");
+      }
+    }catch(failure){StudioGpu.disable();reason=StudioGpu.message(failure);}
+    finally{
+      recovering=false;
+      syncRendererControls(reason);
+      if(StudioGpu.enabled){
+        if(ready()){canvasTools.prepareDashes();overview.refresh();queue();}
+        else $("status").textContent="请打开文件";
+        syncInteraction();
+      }
+    }
   }
 
   window.addEventListener("nibelle-device-lost",()=>queueMicrotask(()=>{
     if(StudioGpu.enabled&&StudioGpu.lost)recoverRenderer(Error("GPU 设备已丢失"));
   }));
 
-  sidebar(!compact.matches);
   updateWorkspace();
-  openQueue=chooseRenderer("gpu",false).then(()=>StudioGpu.enabled&&restoreWorkspace()).finally(()=>{
+  openQueue=startRenderer().then(()=>StudioGpu.enabled&&restoreWorkspace()).finally(()=>{
     $("restoring").hidden=true;
     welcome.hidden=false;
   });

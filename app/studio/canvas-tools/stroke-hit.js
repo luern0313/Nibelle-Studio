@@ -47,8 +47,7 @@ function createStrokeHit(ctx){
     }
     return 0;
   }
-  function witnessBatches(node,m){
-    const center=node.dashCenter??node.strokeCenter;
+  function witnessBatches(node,m,center){
     const parts=center==null?PathGeometry.shape(node):PathGeometry.parse(center);
     const batches=[];
     for(const part of parts)for(const segment of part.segments){
@@ -74,7 +73,7 @@ function createStrokeHit(ctx){
   }
   function visibleNear(node,spec,placement,x,y,radius,confirm){
     const m=placement.matrix;
-    placement.witnessBatches??=witnessBatches(node,m);
+    placement.witnessBatches??=witnessBatches(node,m,spec.strokeCenter);
     function witness(span){
       const {a,b,lo,hi,error,segment}=span;
       const dx=b.x-a.x,dy=b.y-a.y,length=Math.hypot(dx,dy);
@@ -134,5 +133,9 @@ function createStrokeHit(ctx){
     if(!ctx.isPointInStroke(placement.documentPath,x,y))return false;
     return !confirm||visibleNear(node,spec,placement,x,y,radius,confirm);
   }
-  return {exact,near};
+  function invalidatePath(placement){
+    placement.documentPath=null;
+    placement.witnessBatches=null;
+  }
+  return {exact,near,invalidatePath};
 }

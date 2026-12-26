@@ -1,13 +1,13 @@
 "use strict";
 
-function buildTools(app,find,fold){
+function buildTools(panel,find,fold){
   const roles=UI.el("div.lp-roles",{role:"group","aria-label":"按用途显示"});
   const solo=UI.el("button.lp-tool.lp-solo",{type:"button",title:"只显示选中层（Alt + 单击眼睛）","aria-pressed":"false",dataset:{act:"solo"}},"独显");
   const reset=UI.button(".lp-tool.lp-tool-icon","恢复初始顺序、显隐与效果开关","reset",UI.icon("restore"));
   const actions=UI.el("div.lp-actions",null,find,fold,solo,reset);
   const bar=UI.el("div.lp-tools",null,roles,actions);
   bar.addEventListener("click",e=>{
-    const doc=app.doc;if(!doc)return;
+    const {doc,app}=panel;if(!doc)return;
     const role=e.target.closest("[data-role]")?.dataset.role;
     if(role){app.commit(doc.stack.toggleRole(role));return}
     const act=e.target.closest("[data-act]")?.dataset.act;
@@ -33,12 +33,13 @@ function buildTools(app,find,fold){
 
 class LayerTree{
   constructor(host,app){
-    this.host=host;this.app=app;this.rows=new Map();this.doc=null;this.thumbs=null;this.query="";
+    this.host=host;this.app=app;this.rows=new Map();this.doc=null;this.thumbnails=null;this.query="";
+    this.shown=false;this.scrollTop=0;this.ctxFrame=0;
     this.allMasks=new WeakSet();
     this.searchFolds=new Map();
     const find=UI.button(".lp-tool.lp-tool-icon","查找图层","find",UI.icon("search"));
     const fold=UI.button(".lp-tool.lp-tool-icon","全部折叠","collapse",UI.icon("collapse"));
-    this.tools=buildTools(app,find,fold);
+    this.tools=buildTools(this,find,fold);
     this.tools.el.addEventListener("click",e=>{
       const act=e.target.closest("[data-act]")?.dataset.act;
       if(!this.doc)return;
@@ -69,7 +70,10 @@ class LayerTree{
     });
     const tree=UI.el("ul.lpA-tree",{role:"tree","aria-label":"绘制顺序，上方的层画在前面"});
     const scroll=UI.el("div.lpA-scroll.lp-scroll",null,this.context,tree);
-    scroll.addEventListener("scroll",()=>{if(this.doc&&!this.ctxFrame)this.ctxFrame=requestAnimationFrame(()=>{this.ctxFrame=0;this.updateContext();});},{passive:true});
+    scroll.addEventListener("scroll",()=>{
+      if(!this.shown)return;
+      if(!this.ctxFrame)this.ctxFrame=requestAnimationFrame(()=>{this.ctxFrame=0;this.updateContext();});
+    },{passive:true});
     // A native tooltip only when the name is cut off.
     tree.addEventListener("pointerover",e=>{
       const label=e.target.closest?.(".lpA-label");
@@ -88,15 +92,10 @@ class LayerTree{
     this.reorder=new UI.Reorder(scroll,{
       rowOf:item=>this.rows.get(item),itemOf:row=>this.itemOf(row),
       canDrop:(a,b,above)=>!this.doc.stack.solo&&this.doc.stack.proposedOrder(a,b,above)!==null,
-      commit:(a,b,above)=>this.app.commit(this.doc.stack.move(a,b,above)),
-      depthOf:item=>this.indentOf(item)
+      commit:(a,b,above)=>this.app.commit(this.doc.stack.move(a,b,above))
     });
   }
   itemOf(row){return row&&this.doc?.stack.items.get(row.dataset.key)}
-  indentOf(item){
-    const cs=getComputedStyle(this.scroll),v=k=>parseFloat(cs.getPropertyValue(k));
-    return (v("--inset")||4)+(v("--eye")||30)+Math.min(PanelModel.depth(item)*(v("--step")||14),v("--max-indent"))+4;
-  }
   isOpen(item){
     if(!this.keep)return item.open;
     return this.searchFolds.get(item)??(item.open||item.children.some(c=>this.keep.has(c)));
@@ -119,15 +118,27 @@ class LayerTree{
       this.tools.el.querySelector('[data-act="find"]').focus({preventScroll:true});
     }
   }
-  open(doc,thumbs,saved={}){
+  open(doc,thumbnails,saved={}){
     this.searchFolds.clear();this.keep=null;delete this.context.dataset.chain;
-    this.doc=doc;this.thumbs=thumbs;this.query=saved.query??"";
-    this.tools.open(doc);this.render();
-    this.scroll.scrollTop=saved.scroll??0;
+    this.doc=doc;this.thumbnails=thumbnails;this.query=saved.query??"";
+    this.scrollTop=saved.scroll??0;
     this.findBar.hidden=!(saved.find||this.query);this.input.value=this.query;
     this.tools.el.querySelector('[data-act="find"]').setAttribute("aria-pressed",String(!this.findBar.hidden));
+    this.tools.open(doc);this.render();
   }
-  save(){return {scroll:this.scroll.scrollTop,query:this.query,find:!this.findBar.hidden}}
+  // A hidden list has no scroll range. Restore only after the rows and find bar are laid out.
+  setVisible(shown){
+    if(this.shown===shown)return;
+    this.shown=shown;
+    if(shown){
+      this.scroll.scrollTop=this.scrollTop;
+      this.updateContext();
+    }else{
+      cancelAnimationFrame(this.ctxFrame);this.ctxFrame=0;
+    }
+  }
+  rememberScroll(){if(this.shown)this.scrollTop=this.scroll.scrollTop;}
+  save(){return {scroll:this.scrollTop,query:this.query,find:!this.findBar.hidden};}
   select(item){
     const previous=this.doc.stack.selected;
     if(previous===item)return;
@@ -171,7 +182,7 @@ class LayerTree{
     items.push(...this.list(root,0));
     this.tree.replaceChildren(...items);
     this.found.textContent=keep?(keep.hits?keep.hits+" 项":"无结果"):"";
-    this.update();this.updateContext();
+    this.update();if(this.shown)this.updateContext();
     const shader=binding&&this.tree.querySelector('[data-binding="'+CSS.escape(binding)+'"]');
     if(shader)shader.focus({preventScroll:true});else this.restoreFocus(focus,act);
   }
@@ -347,7 +358,8 @@ class LayerTree{
     UI.hideCard();
   }
   close(){
-    this.cancelInteraction();this.rows.clear();this.tree?.replaceChildren();this.doc=null;this.thumbs=null;
+    this.setVisible(false);this.cancelInteraction();
+    this.rows.clear();this.tree.replaceChildren();this.doc=null;this.thumbnails=null;
   }
   refresh(edit){if(edit?.rebuild)this.render();else this.update();}
   focusedKey(){return document.activeElement?.closest?.("[data-key]")?.dataset.key}
@@ -438,7 +450,7 @@ class LayerTree{
   canFold(item){return item.children.length>0||PanelModel.layerBindings(item).length>0;}
   maskButton(item,ref,css,extra=""){
     const b=UI.el("button.lp-mask"+extra,{type:"button",dataset:{act:"mask",action:"mask-preview",kind:ref.kind},title:ref.name+" #"+ref.id+"（按住在画布查看）","aria-label":PanelModel.name(item)+" "+ref.name+" "+ref.id+"，按住查看"},
-      this.thumbs.slot(item,{kind:ref.kind,css}),UI.el("span.lp-mask-glyph",null,UI.icon(ref.icon)));
+      this.thumbnails.slot(item,{kind:ref.kind,css}),UI.el("span.lp-mask-glyph",null,UI.icon(ref.icon)));
     const stop=UI.holdable(b,{
       start:()=>{this.stopMask?.();this.stopMask=stop;this.app.showMask(item,ref.kind);},
       end:()=>{this.stopMask=null;this.app.hideMask();}
@@ -448,6 +460,6 @@ class LayerTree{
   picture(item,css,cls=""){
     if(item.node.type==="adjustmentLayer")return UI.el("span.lp-pic.lp-adjust-pic"+cls,{title:"调整图层"},UI.icon("adjustment"));
     const group=PanelModel.isGroup(item);
-    return UI.el("span.lp-pic"+(group?".lp-pic-group":"")+cls,null,this.thumbs.slot(item,{css}));
+    return UI.el("span.lp-pic"+(group?".lp-pic-group":"")+cls,null,this.thumbnails.slot(item,{css}));
   }
 }

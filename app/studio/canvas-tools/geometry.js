@@ -212,6 +212,13 @@ const PathGeometry=(()=>{
     }
     return commands.join("");
   }
-  return {parse,shape,anchors,outline,point,tangent,arc};
+  // Path2D and the overlay both accept the authored path verbatim.
+  const outlines=new WeakMap();
+  function outlineFor(node){
+    if(node.type==="path")return node.a.d??"";
+    if(!outlines.has(node))outlines.set(node,outline(shape(node)));
+    return outlines.get(node);
+  }
+  return {parse,shape,anchors,outline,outlineFor,point,tangent,arc};
 })();
 if(typeof module!=="undefined")module.exports=PathGeometry;

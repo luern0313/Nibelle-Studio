@@ -196,8 +196,8 @@ const UI=(()=>{
 
   // Pointer reordering among sibling rows. The caller decides which drops are allowed.
   class Reorder{
-    constructor(scroll,{rowOf,itemOf,canDrop,commit,depthOf}){
-      Object.assign(this,{scroll,rowOf,itemOf,canDrop,commit,depthOf});this.drag=null;this.ignoreClick=false;
+    constructor(scroll,{rowOf,itemOf,canDrop,commit}){
+      Object.assign(this,{scroll,rowOf,itemOf,canDrop,commit});this.drag=null;this.ignoreClick=false;
       this.line=el("div.lp-drop",{hidden:true});
       scroll.append(this.line);
       // Esc can cancel a drag long before pointerup generates a click on its row.
@@ -235,10 +235,9 @@ const UI=(()=>{
       const above=d.y<hitBox.top+hitBox.height/2;
       const ok=this.canDrop(d.item,target,above);
       const host=this.scroll.getBoundingClientRect();
-      const indent=this.depthOf?this.depthOf(target):0;
       this.line.hidden=false;this.line.classList.toggle("lp-drop-bad",!ok);
       this.line.style.top=(above?branchBox.top:branchBox.bottom)-host.top+this.scroll.scrollTop-1+"px";
-      this.line.style.left=indent+"px";
+      this.line.style.setProperty("--d",targetRow.style.getPropertyValue("--d"));
       if(ok){d.target=target;d.above=above;}
     }
     autoscroll(){

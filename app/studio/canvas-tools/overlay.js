@@ -4,7 +4,6 @@
 // only a zoom change updates their positions within that group.
 const CanvasOverlay=(()=>{
   const namespace="http://www.w3.org/2000/svg";
-  const outlines=new WeakMap();
   const contourCache=new WeakMap();
 
   function element(parent,tag,attributes={}){
@@ -13,11 +12,6 @@ const CanvasOverlay=(()=>{
     parent.append(node);
     return node;
   }
-  function outline(node){
-    if(node.type==="path")return node.a.d||"";
-    if(!outlines.has(node))outlines.set(node,PathGeometry.outline(PathGeometry.shape(node)));
-    return outlines.get(node);
-  }
   function contours(node){
     if(!contourCache.has(node))contourCache.set(node,PathGeometry.anchors(PathGeometry.shape(node)));
     return contourCache.get(node);
@@ -25,7 +19,7 @@ const CanvasOverlay=(()=>{
   function matrixValue(m){return `matrix(${m.a} ${m.b} ${m.c} ${m.d} ${m.e} ${m.f})`;}
   function position(m,[x,y]){return [m.a*x+m.c*y+m.e,m.b*x+m.d*y+m.f];}
   function outlinePair(parent,item,m,line,halo){
-    const d=outline(item.node);
+    const d=PathGeometry.outlineFor(item.node);
     if(!d)return;
     const transform=matrixValue(m);
     element(parent,"path",{d,transform,class:halo});

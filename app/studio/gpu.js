@@ -138,13 +138,16 @@ const StudioGpu = (() => {
     startup = (async () => {
       if (!navigator.gpu) throw Error("浏览器未提供 WebGPU");
       service?.close(aborted());
-      const init = {wasm:await wasmSource(), restore:[...live.values()]};
+      // Brush samples belong to the old device. The panel rebuilds them on demand.
+      for (const spec of live.values()) if (spec.parent) live.delete(spec.id);
+      const wasm = await wasmSource();
       for (const inWindow of [false,true]) {
         let queue;
         try {
           queue = service = await startService(inWindow);
           lost = false;
-          queue.adapterInfo = await queue.request("init", init, {priority:"control"});
+          // A tab may close during startup or between the Worker and Window attempts.
+          queue.adapterInfo = await queue.request("init", {wasm, restore:[...live.values()]}, {priority:"control"});
           if (service !== queue || lost) throw Error("GPU 设备已丢失");
           enabled = true;
           ++generation;
@@ -186,7 +189,6 @@ const StudioGpu = (() => {
   function release(scene) {
     const spec = documents.get(scene);
     if (spec) {
-      GpuCameraPreview.releaseScene(scene);
       for (const child of live.values()) if (child.parent === spec.id) releaseId(child.id);
       releaseId(spec.id);
       documents.delete(scene);
@@ -255,11 +257,6 @@ const StudioGpu = (() => {
       }
     };
   }
-  function paintCoverage(scene, canvas, matrix, item, kind, options={}) {
-    const state = JSON.parse(LayerStack.forScene(scene).renderState());
-    state.coverage = {owner:item.address,kind};
-    return paint(scene,canvas,matrix,JSON.stringify(state),null,options);
-  }
   function releaseSurface(canvas) {
     const surface = surfaces.get(canvas);
     if (!surface) return;
@@ -276,27 +273,28 @@ const StudioGpu = (() => {
     return request("swatch", {...args,...selection}, {priority:"thumbnail"});
   }
   async function sampleSheet(scene, width, height, body, textures, signal) {
-    const spec = {id:++nextId,parent:record(scene).id,sample:[width,height,body,JSON.stringify(textures)]};
-    try { await request("open", spec, {priority:"thumbnail",signal}); }
-    catch (error) {
+    const id = ++nextId, parent = record(scene).id;
+    try {
+      await request("open", {id,parent,sample:[width,height,body,JSON.stringify(textures)]}, {priority:"thumbnail",signal});
+    } catch (error) {
       // Cancellation may arrive just after the worker parsed and registered it.
-      if (signal?.aborted) releaseId(spec.id);
+      if (signal?.aborted) releaseId(id);
       throw error;
     }
-    if (!documents.has(scene)) { releaseId(spec.id); throw aborted(); }
-    live.set(spec.id,spec);
-    return {id:spec.id, free(){releaseId(spec.id);}};
+    if (!documents.has(scene)) { releaseId(id); throw aborted(); }
+    live.set(id, {id,parent});
+    return {id, free(){if (live.has(id)) releaseId(id);}};
   }
   function paintSample(drawing, canvas, matrix, state="{}", signal) {
     return paintCanvas(drawing.id,canvas,matrix,state,null,{priority:"thumbnail",signal});
   }
-  return {open,release,releaseSurface,choose,paint,paintCoverage,renderBitmap,playback,png,sampleSheet,paintSample,message,
+  return {open,release,releaseSurface,choose,paint,renderBitmap,playback,png,sampleSheet,paintSample,message,
     dashCenters:(scene,indices,signal)=>request("dashCenters",{drawing:record(scene).id,indices},{priority:"prefetch",signal}),
     bindingPreview:(scene,address,w,h) => swatch(scene,w,h,{address}),
     resourcePreview:(scene,resource,w,h) => swatch(scene,w,h,{resource}),
     get enabled(){return enabled;}, get previewVersion(){return enabled ? generation : 0;},
     get adapterInfo(){return enabled && !lost ? service.adapterInfo : null;},
-    get preference(){return "gpu";}, get lost(){return lost;},
+    get lost(){return lost;},
     get prefetchEnabled(){return enabled && !lost && !service.inWindow;},
     disable(){enabled=false; ++generation;}};
 })();

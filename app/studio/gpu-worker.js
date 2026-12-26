@@ -118,7 +118,7 @@ function createGpuEndpoint(send, inWindow = false) {
           const probe = await render({drawing:test, state:null}, {width:1,height:1,state:"{}",matrix:[1,0,0,1,0,0],background:false}, request);
           probe.close();
         } finally { test.free(); }
-        // Rebuild the live documents and sample sheets after a device loss.
+        // Only source drawings survive a device change.
         for (const spec of args.restore) addDrawing(spec, false);
         // The preflight adapter can differ from the device wgpu chose for the canvas.
         // Only plain data can travel back to the window.

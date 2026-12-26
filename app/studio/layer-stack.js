@@ -53,6 +53,12 @@ class LayerStack {
     return serialized;
   }
 
+  coverageState(item,kind){
+    const state=JSON.parse(this.renderState());
+    state.coverage={owner:item.address,kind};
+    return JSON.stringify(state);
+  }
+
   bindingEnabled(address){return this.bypass.has(address)===this.defaultsOff.has(address);}
   toggleBinding(address){
     if(this.bypass.has(address))this.bypass.delete(address);else this.bypass.add(address);

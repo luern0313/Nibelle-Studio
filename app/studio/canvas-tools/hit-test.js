@@ -35,18 +35,18 @@ const CanvasHitTest=(()=>{
     let spec=shapes.get(node);
     if(spec)return spec;
     const style=node.style;
-    const d=node.type==="path"?node.a.d??"":PathGeometry.outline(PathGeometry.shape(node));
+    const d=PathGeometry.outlineFor(node);
     // The engine splits ordinary dashes in authored coordinates, before any affine
     // transform. Brushes intentionally keep the entire centreline.
     const material=node.bindings?.find(binding=>binding.slot==="material");
     const cap=node.pen?"round":style["stroke-linecap"];
     const stroke=paint(node,"stroke",solidPaints);
-    const strokeD=node.dashCenter??node.strokeCenter;
+    const strokeCenter=node.dashCenter??node.strokeCenter;
     spec={path:new Path2D(d),fill:node.type==="line"?clear:paint(node,"fill",solidPaints),stroke,width:Number(style["stroke-width"]??1),
       material,materialFill:node.type==="line"||style.fill==="none"?clear:fade(opaque,opacity(style["fill-opacity"])),
       rule:rule(style["fill-rule"]),cap:cap==="round"||cap==="square"?cap:"butt",join:strokeJoin(node),
       miter:Math.max(1,Number(style["stroke-miterlimit"]??4)),
-      strokePath:strokeD==null?null:new Path2D(strokeD),
+      strokeCenter,strokePath:strokeCenter==null?null:new Path2D(strokeCenter),
       nativeDash:node.dashCenter===undefined?node.dash:null};
     shapes.set(node,spec);
     return spec;
@@ -72,19 +72,16 @@ const CanvasHitTest=(()=>{
   function documentState(scene){
     let state=scenes.get(scene);
     if(!state){
-      const stack=LayerStack.forScene(scene),items=new Map(),ids=new Map();
-      for(const item of stack.items.values()){
-        items.set(item.node,item);
-        if(item.node.a.id)ids.set(item.node.a.id,item);
-      }
-      state={stack,items,ids,geometry:indexGeometry(scene.tree),view:scene.viewBox,fit:scene.fit,solidPaints:scene.solidPaints,
+      const stack=LayerStack.forScene(scene),items=new Map();
+      for(const item of stack.items.values())items.set(item.node,item);
+      state={stack,items,geometry:indexGeometry(scene.tree),view:scene.viewBox,fit:scene.fit,solidPaints:scene.solidPaints,
         paper:[0,0,scene.width,scene.height]};
       scenes.set(scene,state);
     }
     return state;
   }
-  function prepareDashes(scene,signal,batchReady){
-    if(!scene.dashed.length)return null;
+  function pendingDashes(scene){
+    if(!scene.dashed.length)return [];
     const state=documentState(scene);
     // Mask and alpha sources contribute their own painted strokes even when
     // they have no layer row. Geometric clips read only a shape's silhouette.
@@ -106,29 +103,16 @@ const CanvasHitTest=(()=>{
       }
     }
     visit(scene.tree,false);
-    const nodes=[...needed];
-    if(!nodes.length)return null;
-    return loadDashes(scene,state,nodes,signal,batchReady);
+    return [...needed];
   }
-  async function loadDashes(scene,state,nodes,signal,batchReady){
-    const batchSize=8;
-    // Only one batch waits in the render queue. Completed geometry is already
-    // usable while later batches yield to foreground painting.
-    for(let start=0;start<nodes.length;start+=batchSize){
-      const batch=nodes.slice(start,start+batchSize);
-      const centers=await StudioGpu.dashCenters(scene,batch.map(node=>node.dashIndex),signal);
-      if(signal.aborted)return;
-      batch.forEach((node,i)=>{
-        node.dashCenter=centers[i];
-        shapes.delete(node);
-        const placed=state.geometry.get(node).world;
-        if(placed){
-          placed.documentPath=null;
-          placed.witnessBatches=null;
-        }
-      });
-      if(start+batchSize<nodes.length&&!batchReady())return;
-    }
+  function applyDashes(scene,nodes,centers){
+    const {geometry}=documentState(scene);
+    nodes.forEach((node,i)=>{
+      node.dashCenter=centers[i];
+      shapes.delete(node);
+      const placed=geometry.get(node).world;
+      if(placed)strokes.invalidatePath(placed);
+    });
   }
   // Keep just the branches that can reach a dash. Visibility and binding edits
   // then need no traversal of unrelated shapes or large solid-colour masks.
@@ -288,7 +272,7 @@ const CanvasHitTest=(()=>{
   }
   function paintEnabled(state,node){
     const backdrop=node.bindings?.find(binding=>binding.source);
-    if(backdrop&&(!state.stack.bindingEnabled(backdrop.address)||!state.ids.get(backdrop.source)?.visible))return false;
+    if(backdrop&&(!state.stack.bindingEnabled(backdrop.address)||!state.stack.named.get(backdrop.source)?.visible))return false;
     if(node.type==="paintLayer"){
       const material=node.bindings?.find(binding=>binding.slot==="material");
       if(!material||!state.stack.bindingEnabled(material.address))return false;
@@ -504,7 +488,7 @@ const CanvasHitTest=(()=>{
     return result;
   }
   return {
-    prepareDashes,
+    pendingDashes,applyDashes,
     at:(scene,x,y,tolerance=0,onUnprepared)=>hits(scene,x,y,tolerance,true,onUnprepared)[0]??null,
     stackAt:(scene,x,y,tolerance=0,onUnprepared)=>hits(scene,x,y,tolerance,false,onUnprepared)
   };

@@ -1,7 +1,7 @@
 "use strict";
 
 class LayerThumbnails {
-  constructor(scene){
+  constructor(scene,scroll){
     this.scene=scene;
     this.fit=Nibelle.fitMatrix(scene,scene.width,scene.height);
     this.backendVersion=StudioGpu.previewVersion;
@@ -27,7 +27,7 @@ class LayerThumbnails {
         }else{this.nearby.delete(item);this.pending.delete(item);}
       }
       this.schedule();
-    },{root:document.querySelector(".lp-scroll"),rootMargin:"96px 0px"});
+    },{root:scroll,rootMargin:"96px 0px"});
   }
 
   slot(item,{kind="content",css}){
@@ -44,9 +44,10 @@ class LayerThumbnails {
     if(slot)slot.replaceChildren(...(image?[image]:[]));
   }
   connect(){
+    if(this.connected)return;
+    // A filtered or folded row may have disappeared during the rebuild.
+    if(this.drawing&&!this.slots.has(this.drawing))this.cancelDrawing();
     this.connected=true;
-    this.observer.disconnect();this.pending.clear();this.nearby.clear();
-    this.itemForSlot=new WeakMap();
     for(const [item,slots] of this.slots){
       // An adjustment layer has a fixed icon. Its first preview can be its mask.
       const slot=slots.values().next().value;
@@ -55,16 +56,36 @@ class LayerThumbnails {
     this.schedule();
   }
 
-  disconnect(){
+  unobserve(){
+    if(!this.connected)return;
     this.connected=false;
-    this.observer.disconnect();this.nearby.clear();this.request?.abort();
-    this.drawing=null;
-    this.pending.clear();
+    this.observer.disconnect();this.itemForSlot=new WeakMap();
+    this.nearby.clear();this.pending.clear();
+  }
+
+  cancelDrawing(){
+    this.drawing=null;this.request?.abort();
+  }
+
+  disconnect(){
+    this.unobserve();
+    this.cancelDrawing();
+  }
+
+  // A synchronous rebuild can keep painting. showSlot looks up the replacement row.
+  resetSlots(){
+    this.unobserve();
+    this.slots.clear();
+  }
+
+  close(){
+    this.resetSlots();
+    this.cancelDrawing();
   }
 
   dispose(){
-    this.disconnect();
-    this.images.clear();this.slots.clear();
+    this.close();
+    this.images.clear();
   }
 
   get(item,kind="content"){return this.images.get(item)?.get(kind)}
@@ -74,7 +95,7 @@ class LayerThumbnails {
       const cache=this.images.get(item);
       cache?.delete("content");
       if(this.scene.hasShaders){cache?.delete("mask");cache?.delete("alphaTo");}
-      if(this.drawing===item)this.drawing=null;
+      if(this.drawing===item)this.cancelDrawing();
       if(this.connected&&this.nearby.has(item))this.pending.add(item);
     }
     this.schedule();
@@ -85,7 +106,7 @@ class LayerThumbnails {
     this.paused=paused;
     if(paused&&this.drawing){
       if(this.nearby.has(this.drawing))this.pending.add(this.drawing);
-      this.drawing=null;this.request?.abort();
+      this.cancelDrawing();
     }
     if(!paused)this.schedule();
   }
@@ -136,12 +157,7 @@ class LayerThumbnails {
     const size=48,scale=(size-8)/Math.max(width,height);
     const view=new DOMMatrix().translate((size-width*scale)/2,(size-height*scale)/2).scale(scale).translate(-left,-top);
     const stack=LayerStack.forScene(this.scene);
-    let state;
-    if(kind==="content")state=stack.renderState(item);
-    else{
-      const coverage=JSON.parse(stack.renderState());
-      coverage.coverage={owner:item.address,kind};state=JSON.stringify(coverage);
-    }
+    const state=kind==="content"?stack.renderState(item):stack.coverageState(item,kind);
     const bitmap=await StudioGpu.renderBitmap(this.scene,size,size,view,state,{priority:"thumbnail",signal:this.request?.signal});
     if(this.drawing!==item||!this.connected){bitmap.close();return "";}
     const result=createRenderCanvas(size,size);

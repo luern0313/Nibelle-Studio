@@ -5,14 +5,13 @@ const PanelModel=(()=>{
   // decides which pixels those are.
   const kindNames={material:"材质",effect:"滤镜",texture:"笔刷纹理"};
   function open(scene,table){
-    const stack=LayerStack.forScene(scene),named=new Map(),useCounts=new Map();
+    const stack=LayerStack.forScene(scene),useCounts=new Map();
     for(const item of stack.items.values()){
-      if(item.node.a.id)named.set(item.node.a.id,item);
       for(const b of item.node.bindings??[]){
         useCounts.set(b.resource,(useCounts.get(b.resource)??0)+1);
       }
     }
-    return {scene,stack,table,named,useCounts};
+    return {scene,stack,table,named:stack.named,useCounts};
   }
   function kind(b){return b.slot.startsWith("effect:")?"effect":b.slot;}
   function shaderName(b){return b.label?.trim()||b.resource;}
@@ -78,7 +77,6 @@ const PanelModel=(()=>{
   }
   function name(item){return UI.text(item.name);}
   function ancestors(item){const out=[];for(let p=item.parent;p;p=p.parent)out.unshift(p);return out;}
-  function depth(item){let d=0;for(let p=item.parent;p&&p.parent;p=p.parent)d++;return d;}
   function matches(item,query){return name(item).toLowerCase().includes(query.toLowerCase())||(item.node.a.id||"").toLowerCase().includes(query.toLowerCase());}
-  return {open,shaderList,shaderName,describeInstance,describe,bindings,layerBindings,isGroup,brushLabel,name,ancestors,depth,matches};
+  return {open,shaderList,shaderName,describeInstance,describe,bindings,layerBindings,isGroup,brushLabel,name,ancestors,matches};
 })();

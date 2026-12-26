@@ -27,6 +27,7 @@ class PlaybackView {
     };
     this.clock=find(".pb-time");
     this.range=find("input[type=range]");
+    this.scrub=null;
     this.length=find("#playbackLength");
     this.emphasis=find("input[type=checkbox]");
     this.rates=Array.from(this.menu.querySelectorAll("[data-rate]"));
@@ -48,22 +49,17 @@ class PlaybackView {
     this.emphasis.onchange=()=>this.setDuration(this.player.duration);
 
     this.range.onpointerdown=e=>{
-      if(e.button!==0)return;
+      if(e.button!==0||this.scrub||this.range.disabled||!this.player)return;
       this.range.setPointerCapture(e.pointerId);
-      this.resume=this.player.running;
+      this.scrub={id:e.pointerId,resume:this.player.running};
       this.player.play(false);
     };
     this.range.oninput=()=>{
+      if(!this.player||this.range.disabled)return;
       this.readout(this.range.valueAsNumber,this.player.duration);
       this.player.seek(this.range.valueAsNumber);
     };
-    const release=()=>{
-      if(this.resume==null)return;
-      const resume=this.resume;
-      this.resume=null;
-      this.player.seek(this.range.valueAsNumber,resume);
-    };
-    this.range.onpointerup=this.range.onpointercancel=this.range.onlostpointercapture=release;
+    this.range.onpointerup=this.range.onpointercancel=this.range.onlostpointercapture=e=>this.finishScrub(e);
     dialog.onkeydown=e=>this.key(e);
     dialog.oncancel=e=>{
       e.preventDefault();
@@ -90,6 +86,13 @@ class PlaybackView {
   }
 
   get active(){return this.dialog.open;}
+  finishScrub(event){
+    const drag=this.scrub;
+    if(!drag||(event&&event.pointerId!==drag.id))return;
+    this.scrub=null;
+    if(this.range.hasPointerCapture(drag.id))this.range.releasePointerCapture(drag.id);
+    if(event)this.player.seek(this.range.valueAsNumber,drag.resume);
+  }
   open(scene){
     this.scene=scene;
     this.track=null;
@@ -100,7 +103,6 @@ class PlaybackView {
     this.tip.hidden=this.paper.hidden=true;
     this.loading.hidden=false;
     this.enable(false);
-    this.resume=null;
     this.showMenu(false);
     this.time(0,0);
     this.playing(false);
@@ -112,6 +114,7 @@ class PlaybackView {
   }
   close(){
     if(!this.active)return;
+    this.finishScrub();
     this.observer.disconnect();
     document.removeEventListener("fullscreenchange",this.syncFullscreen);
     clearTimeout(this.timer);
@@ -282,7 +285,7 @@ class PlaybackView {
   wake(){
     clearTimeout(this.timer);
     this.dialog.classList.remove("idle");
-    if(!this.player?.running||!this.menu.hidden||this.resume!=null)return;
+    if(!this.player?.running||!this.menu.hidden||this.scrub)return;
     this.timer=setTimeout(()=>{
       if(!this.bar.matches(":hover"))this.dialog.classList.add("idle");
     },2000);

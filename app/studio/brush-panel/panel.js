@@ -11,13 +11,9 @@ class BrushPanel{
     this.list.addEventListener("click",e=>this.onClick(e));
     // `toggle` does not bubble, so it is caught on the way down.
     this.list.addEventListener("toggle",e=>this.onToggle(e),true);
-    // Each drawing keeps its scroll position. A hidden page cannot scroll, so the
-    // position is restored when the page shows again.
-    host.addEventListener("scroll",()=>{
-      if(this.entry&&this.shown)this.entry.scroll=host.scrollTop;
-    },{passive:true});
     new ResizeObserver(()=>this.refresh()).observe(this.list);
   }
+  rememberScroll(){if(this.shown)this.entry.scroll=this.host.scrollTop;}
   open(scene,doc){
     this.request?.abort();
     this.scene=scene;this.doc=doc;
