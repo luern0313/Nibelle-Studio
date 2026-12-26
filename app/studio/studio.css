@@ -100,6 +100,8 @@ dialog{width:min(350px,90vw);border:1px solid var(--edge);border-radius:14px;pad
 .document-tab .close-tab{width:26px;height:26px;padding:0;margin-right:4px;flex:none;color:var(--sub);font-size:17px}
 .document-tab:hover{background:#eeeee8}
 .document-tab:hover .close-tab{color:var(--ink)}
+#mini{touch-action:none}
+#mini.dragging{cursor:grabbing}
 #nav[inert] #focusbox{display:none}
 #layerPanel[inert] .lp-tools{opacity:.45}
 #stage:has(#emptyState:not([hidden])){

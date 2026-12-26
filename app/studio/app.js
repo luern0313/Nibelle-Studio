@@ -93,7 +93,7 @@
   const drawingTypes=[{description:"Nibelle / SVG 画稿",accept:{"image/svg+xml":drawingExtensions}}];
   $("file").accept=$("reloadFile").accept=drawingExtensions.join(",");
   let frameId=0,toastTimer,navScale=1,navLeft=0,navTop=0,navDirty=true;
-  let pendingComposition=null,sidebarDrag=null,activationJob=null,wheelPause=0,failedView=null;
+  let pendingComposition=null,sidebarDrag=null,navDrag=null,activationJob=null,wheelPause=0,failedView=null;
   const canvasTools=new CanvasTools(stage,$("canvasTools"),new CanvasOverlay($("selectionOverlay")),{
     select:selectFromCanvas,pan:panBy,zoom:setZoom,zoomRange,
     interaction:syncInteraction,available:()=>StudioGpu.enabled&&!maskView,report:message
@@ -265,6 +265,7 @@
   }
   function fit(){
     if(!activeTab)return;
+    finishNavigator();
     canvasTools.resetPinch();
     canvasTools.clearHover();
     const {scene,camera}=activeTab;
@@ -287,6 +288,7 @@
     const {min,max}=range??zoomRange();
     const next=Math.max(min,Math.min(max,scale));
     if(CameraPreview.sameScale(next,camera.zoom))return;
+    finishNavigator();
     canvasTools.clearHover();
     // Captured pinches already suspend refinement until the last pointer lifts.
     if(!range){
@@ -359,7 +361,11 @@
     const cap=(x,b)=>Math.max(0,Math.min(b,x));
     const left=cap(-panX/zoom,scene.width),right=cap((w-panX)/zoom,scene.width);
     const top=cap(-panY/zoom,scene.height),bottom=cap((h-panY)/zoom,scene.height);
-    const f=$("focusbox").style;
+    const box=$("focusbox");
+    // A zero-sized box still has a border. Only a real intersection can be grabbed.
+    if(left>=right||top>=bottom){box.hidden=true;return;}
+    if(box.hidden)box.hidden=false;
+    const f=box.style;
     f.transform="translate("+ (navLeft+left*navScale)+"px,"+(navTop+top*navScale)+"px)";
     f.width=(right-left)*navScale+"px";f.height=(bottom-top)*navScale+"px";
   }
@@ -369,7 +375,7 @@
     const {scene}=activeTab;
     const nw=nav.clientWidth,nh=nav.clientHeight;
     navScale=Math.min(nw/scene.width,nh/scene.height);
-    if(!navScale)return;
+    if(!navScale){finishNavigator();return;}
     const w=scene.width*navScale,h=scene.height*navScale,k=dpr();
     navLeft=(nw-w)/2;navTop=(nh-h)/2;
     mini.style.cssText="width:"+w+"px;height:"+h+"px;left:"+navLeft+"px;top:"+navTop+"px";
@@ -497,6 +503,7 @@
   function mountTab(tab,probe){
     playback.close();
     if(exportSession&&exportSession.scene!==tab?.scene&&exportDialog.open)exportDialog.close();
+    finishNavigator();
     finishSidebarResize();
     showMask(null);
     preview?.dispose();
@@ -822,7 +829,7 @@
     requestAnimationFrame(thumbnail);
   }
   splitter.onpointerdown=e=>{
-    if(e.button!==0||sidebarDrag)return;
+    if(e.button!==0||sidebarDrag||navDrag)return;
     e.preventDefault();splitter.focus({preventScroll:true});
     sidebarDrag={id:e.pointerId,x:e.clientX,latestX:e.clientX,width:sidebarWidth(),frame:0};
     syncInteraction();
@@ -843,7 +850,7 @@
   };
   function sidebar(show){
     const wasHidden=aside.hidden;
-    if(!show)finishSidebarResize();
+    if(!show){finishNavigator();finishSidebarResize();}
     aside.hidden=!show;
     layers.syncThumbnails();brushes.refresh();
     $("info").setAttribute("aria-expanded",String(show));
@@ -870,12 +877,12 @@
   $("info").onclick=()=>sidebar($("aside").hidden);$("hide").onclick=()=>sidebar(false);
   compact.addEventListener("change",()=>sidebar(!compact.matches));
   function syncInteraction(){
-    const dragging=canvasTools.dragging||Boolean(sidebarDrag);
+    const dragging=canvasTools.dragging||Boolean(sidebarDrag||navDrag?.moving);
     preview?.setDragging(dragging);
     const busy=dragging||Boolean(wheelPause)||recovering||playback.active;
     layers.thumbnails?.setPaused(busy);brushes.setPaused(busy);
   }
-  function cancelInputs(){canvasTools.cancel();hideReference();layers.cancelInteraction();finishSidebarResize();}
+  function cancelInputs(){canvasTools.cancel();hideReference();layers.cancelInteraction();finishNavigator();finishSidebarResize();}
   window.addEventListener("blur",cancelInputs);
   document.addEventListener("visibilitychange",()=>{
     if(document.hidden)cancelInputs();
@@ -885,14 +892,64 @@
     layers.syncThumbnails();brushes.refresh();
   });
   stage.ondblclick=()=>{if(canvasTools.mode==="pan")fit();};
+  // Project into the scaled drawing, including the part outside the current view.
+  function navigatorPoint(e){
+    const b=mini.getBoundingClientRect(),{scene,camera}=activeTab;
+    const u=Math.max(0,Math.min(1,(e.clientX-b.left)/b.width));
+    const v=Math.max(0,Math.min(1,(e.clientY-b.top)/b.height));
+    return {x:u*scene.width*camera.zoom,y:v*scene.height*camera.zoom};
+  }
+  function locatePoint({x,y},grab){
+    const {scene,camera}=activeTab;
+    if(grab){
+      // A clipped view can start beyond the edge. Keep that position reachable
+      // for the whole drag, even when the drawn border exceeds the viewport.
+      const shift=(start,delta,length)=>{
+        const min=Math.min(0,start),max=Math.max(length,start);
+        return Math.max(min,Math.min(max,start+delta));
+      };
+      x=shift(grab.centerX,x-grab.x,scene.width*camera.zoom);
+      y=shift(grab.centerY,y-grab.y,scene.height*camera.zoom);
+    }
+    panBy(stage.clientWidth/2-x-camera.panX,stage.clientHeight/2-y-camera.panY);
+  }
   mini.onpointerdown=e=>{
-    if(!activeTab||!e.isPrimary||e.button!==0)return;
-    canvasTools.clearHover();
-    const b=mini.getBoundingClientRect(),camera=activeTab.camera;
-    camera.panX=stage.clientWidth/2-(e.clientX-b.left)/navScale*camera.zoom;
-    camera.panY=stage.clientHeight/2-(e.clientY-b.top)/navScale*camera.zoom;
-    camera.fitMode=false;queue();
+    if(!activeTab||!StudioGpu.enabled||!e.isPrimary||e.button!==0||sidebarDrag||navDrag)return;
+    canvasTools.forgetPointer();
+    const point=navigatorPoint(e),{camera}=activeTab,box=$("focusbox").getBoundingClientRect();
+    const inside=e.clientX>=box.left&&e.clientX<box.right&&e.clientY>=box.top&&e.clientY<box.bottom;
+    const grab=inside?{...point,centerX:stage.clientWidth/2-camera.panX,centerY:stage.clientHeight/2-camera.panY}:null;
+    navDrag={id:e.pointerId,x:e.clientX,y:e.clientY,grab,moving:false};
+    mini.setPointerCapture(e.pointerId);
+    if(!inside)locatePoint(point);
   };
+  function moveNavigator(e){
+    const drag=navDrag;
+    if(drag?.id!==e.pointerId)return;
+    if(!drag.moving){
+      if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<=(drag.grab?4:0)){
+        if(e.type==="pointerup"&&drag.grab)locatePoint(navigatorPoint(e));
+        return;
+      }
+      drag.moving=true;
+      mini.classList.add("dragging");
+      syncInteraction();
+    }
+    locatePoint(navigatorPoint(e),drag.grab);
+  }
+  function finishNavigator(e){
+    if(!navDrag||(e&&navDrag.id!==e.pointerId))return;
+    if(e?.type==="pointerup")moveNavigator(e);
+    const {id,moving}=navDrag;
+    navDrag=null;
+    if(mini.hasPointerCapture(id))mini.releasePointerCapture(id);
+    if(moving){
+      mini.classList.remove("dragging");
+      syncInteraction();
+    }
+  }
+  mini.onpointermove=moveNavigator;
+  mini.onpointerup=mini.onpointercancel=mini.onlostpointercapture=finishNavigator;
   window.addEventListener("keydown",e=>{
     if(e.isComposing||playback.active||$("aboutDialog").open||$("exportDialog").open||["INPUT","SELECT","TEXTAREA"].includes(e.target.tagName))return;
     if(e.key==="Alt")canvasTools.altChanged(true);
@@ -1035,6 +1092,7 @@
     if(recovering)return;
     StudioExamples.cancelPending();
     canvasTools.cancel();
+    finishNavigator();
     recovering=true;
     try{
       const lost=StudioGpu.lost;StudioGpu.disable();about.recovering();
