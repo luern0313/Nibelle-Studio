@@ -81,7 +81,7 @@
   for(const i of document.querySelectorAll("[data-icon]"))i.outerHTML=glyph(i.dataset.icon);
   const about=createAboutDialog($);
   const stage=$("stage"),nav=$("nav"),mini=$("mini"),tabList=$("documents");
-  const minus=$("minus"),plus=$("plus");
+  const toast=$("toast"),minus=$("minus"),plus=$("plus");
   let backendRevision=0,recovering=false,mayRecoverDevice=true;
   const aside=$("aside"),splitter=$("sidebarResize");
   const referenceView=$("referenceView"),compareReference=$("compareReference");
@@ -129,13 +129,23 @@
     syncInteraction();
   };
   const sizeString=n=>n>=1048576?(n/1048576).toFixed(2)+" MB":(n/1024).toFixed(1)+" KB";
+  // Keep native scrolling inside a message without starting a canvas gesture.
+  for(const type of ["wheel","pointerdown","pointermove","dblclick"]){
+    toast.addEventListener(type,e=>e.stopPropagation(),{passive:true});
+  }
+  toast.onpointerenter=()=>canvasTools.forgetPointer();
+  function scheduleToastHide(){
+    clearTimeout(toastTimer);
+    toastTimer=setTimeout(()=>toast.hidden=true,5500);
+  }
+  toast.onscroll=scheduleToastHide;
   function message(text){
     if(!activeTab&&StudioGpu.enabled){
       welcomeError.textContent=text;
       return;
     }
-    $("toast").textContent=text;$("toast").hidden=false;clearTimeout(toastTimer);
-    toastTimer=setTimeout(()=>$("toast").hidden=true,5500);
+    toast.textContent=text;toast.hidden=false;toast.scrollTop=0;
+    scheduleToastHide();
   }
   function storageError(error){
     if(storageWarning)return;
@@ -474,7 +484,7 @@
     nav.inert=$("layerPanel").inert=!activeTab;
     if(!activeTab){
       $("emptyState").scrollTop=0;
-      $("toast").hidden=true;
+      toast.hidden=true;
     }else if(ready)welcomeError.textContent="";
     $("paper").hidden=!ready;
     for(const id of ["openReference","export","playDrawing","zoom","fit","grid","panTool","selectTool"])$(id).disabled=!ready;
@@ -700,7 +710,7 @@
         saveWorkspace({tabs:added.map(tabRecord),activeId:activeTab.id});
       }else if(!activeTab)$("status").textContent=StudioGpu.enabled?"请打开文件":"GPU 不可用";
       if(failures.length)message("打开失败，"+failures.join(" / "));
-      else if(!storageWarning)$("toast").hidden=true;
+      else if(!storageWarning)toast.hidden=true;
     }).catch(e=>message("打开失败，"+StudioGpu.message(e))).finally(()=>{
       welcomeControls(false);
       if(trigger&&document.activeElement===document.body)(activeTab?.button??trigger).focus();
@@ -792,7 +802,12 @@
     openFiles(Array.from(e.target.files,file=>({file})));
     e.target.value="";
   };
-  $("open").onclick=$("welcomeOpen").onclick=pickDrawings;
+  const mac=/Mac/i.test(navigator.userAgentData?.platform||navigator.platform);
+  for(const button of [$("open"),$("welcomeOpen")]){
+    button.onclick=pickDrawings;
+    button.title=mac?"打开文件（⌘+O）":"打开文件（Ctrl+O）";
+    button.setAttribute("aria-keyshortcuts",mac?"Meta+O":"Control+O");
+  }
   $("reloadDrawing").onclick=reloadCurrent;
   $("reloadFile").oncancel=()=>{reloadTarget=null};
   $("reloadFile").onchange=e=>{

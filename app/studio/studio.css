@@ -10,6 +10,13 @@ body{margin:0;padding:var(--safe-insets);height:100dvh;min-height:320px;display:
 body,dialog{-webkit-user-select:none;user-select:none}
 :where(input[type=text],input[type=search]){-webkit-user-select:text;user-select:text}
 button,select{font:inherit;color:inherit}button{cursor:pointer;border:1px solid var(--edge);background:#fff;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:7px 13px;font-weight:500}button:where(:enabled):hover{background:#f1f1ed}button:focus-visible,select:focus-visible,#stage:focus-visible{outline:2px solid #b76d53;outline-offset:-2px}button:disabled{opacity:.45;cursor:default}.primary{background:#292e29;color:white;border-color:#292e29}.primary:where(:enabled):hover{background:#434940}
+/* Shade the existing background without replacing selection colors or focus rings. */
+:where(button:enabled:not([aria-busy=true],#compareReference,.lp-mask,.lpA-grip),.bp-item summary):active{
+  position:relative;isolation:isolate;
+  &::after{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:#1d241b17;pointer-events:none}
+  &:is(.primary,[data-pb=toggle],.lp-solo[aria-pressed=true])::after{background:#0003}
+  @media(hover:hover){&:not(:hover,:focus-visible)::after{display:none}}
+}
 .head{display:flex;justify-content:space-between;align-items:center;height:var(--head-height);flex:none;padding:0 20px;border-bottom:1px solid var(--edge);white-space:nowrap}
 .brand,.actions,.status,.zoombar,.dialoghead,.about-brand{display:flex;align-items:center}
 .brand,.actions{gap:9px}
@@ -163,7 +170,7 @@ dialog{width:min(350px,90vw);border:1px solid var(--edge);border-radius:14px;pad
   .example img{width:29%}
   .example-info small{display:grid}
 }
-#toast{overflow-wrap:anywhere;max-height:50%;overflow:auto}
+#toast{overflow-wrap:anywhere;max-height:50%;overflow:auto;touch-action:pan-y;overscroll-behavior:contain}
 .workspace{container-type:inline-size}
 .tools{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
 .tools .zoombar{position:static;transform:none}

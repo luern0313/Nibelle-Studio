@@ -118,7 +118,13 @@
 <svg id="selectionOverlay" aria-hidden="true"></svg>
 <div id="toast" role="status" hidden></div><div id="drop" hidden>松开以打开文件</div></div></div>
 <div class="tools"><div class="status"><b></b><span id="status" role="status">请打开文件</span></div>
-<div class="zoombar"><button class="icon" id="minus" title="缩小" aria-label="缩小"><i data-icon="minus"></i></button><button id="zoom" title="原尺寸显示">100%</button><button class="icon" id="plus" title="放大" aria-label="放大"><i data-icon="plus"></i></button><span class="rule"></span><button id="fit" title="适应画布 (F)"><i data-icon="fit"></i><span>适应</span></button></div>
+<div class="zoombar">
+  <button class="icon" id="minus" title="缩小（-）" aria-label="缩小" aria-keyshortcuts="-"><i data-icon="minus"></i></button>
+  <button id="zoom" title="原尺寸显示（1）" aria-keyshortcuts="1">100%</button>
+  <button class="icon" id="plus" title="放大（+ 或 =）" aria-label="放大" aria-keyshortcuts="= Plus"><i data-icon="plus"></i></button>
+  <span class="rule"></span>
+  <button id="fit" title="适应画布（F）" aria-keyshortcuts="F"><i data-icon="fit"></i><span>适应</span></button>
+</div>
 <div class="canvas-actions">
 <input id="referenceFile" type="file" accept="image/*" hidden>
 <input id="reloadFile" type="file" hidden>
