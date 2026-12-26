@@ -128,12 +128,16 @@ const UI=(()=>{
   // One floating card for hover details. Content builders run lazily.
   const card={el:null,anchor:null,timer:0,focusFrame:null,cancelPress:null};
   function cardHost(){return card.el??=document.getElementById("floatCard");}
-  function placeCard(anchor){
-    const host=cardHost(),r=anchor.getBoundingClientRect(),w=host.offsetWidth,h=host.offsetHeight;
-    // The fixed card sits outside the padded workspace.
+  // Fixed overlays sit outside the padded workspace.
+  function popupBounds(){
     const padding=getComputedStyle(document.body);
     const left=parseFloat(padding.paddingLeft)+8,right=innerWidth-parseFloat(padding.paddingRight)-8;
     const top=parseFloat(padding.paddingTop)+8,bottom=innerHeight-parseFloat(padding.paddingBottom)-8;
+    return {left,right,top,bottom};
+  }
+  function placeCard(anchor){
+    const host=cardHost(),r=anchor.getBoundingClientRect(),w=host.offsetWidth,h=host.offsetHeight;
+    const {left,right,top,bottom}=popupBounds();
     // Fly out beside the side panel so the card never covers the rows being read.
     const panel=anchor.closest("aside")?.getBoundingClientRect()??r;
     let x=panel.left-w-10,y=r.top+r.height/2-h/2;
@@ -275,5 +279,5 @@ const UI=(()=>{
     span.append(textValue.slice(0,i),el("mark",null,textValue.slice(i,i+query.length)),textValue.slice(i+query.length));
     return span;
   }
-  return {icon,el,button,text,paramValue,fmtNumber,holdable,hover,showCard,hideCard,Reorder,highlight};
+  return {icon,el,button,text,paramValue,fmtNumber,holdable,hover,showCard,hideCard,popupBounds,Reorder,highlight};
 })();

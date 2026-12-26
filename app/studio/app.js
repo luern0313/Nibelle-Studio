@@ -111,7 +111,7 @@
     requestProbe:tab=>{if(!tab.probeJob&&!pendingComposition&&!preview.invalidated)updateProbe(tab);}
   });
   const sidebar=createStudioSidebar($,{
-    overview,changed:layersChanged,showMask:comparison.showMask,interaction:syncInteraction,
+    overview,changed:layersChanged,showMask:comparison.showMask,interaction:syncInteraction,copyLayerId,
     selectionChanged:()=>canvasTools.render(),selecting:()=>canvasTools.selecting
   });
   function layersChanged(edit){
@@ -645,6 +645,16 @@
     a.href=url;a.download=stem+(k===1?"":"@"+k+"x")+".png";a.click();
     setTimeout(()=>URL.revokeObjectURL(url),30000);
   }
+  function clipboardError(error){
+    return error.name==="NotAllowedError"?"浏览器未允许写入剪贴板，请检查权限后重试。":"复制失败，"+StudioGpu.message(error);
+  }
+  async function copyLayerId(id){
+    if(!navigator.clipboard?.writeText){message("当前浏览器环境不支持复制文本。");return;}
+    try{
+      await navigator.clipboard.writeText(id);
+      message("已复制 ID："+id);
+    }catch(error){message(clipboardError(error));}
+  }
   async function copyPng(png){
     // Start the write in the click handler, before yielding for GPU rendering.
     await navigator.clipboard.write([new ClipboardItem({"image/png":png})]);
@@ -683,7 +693,7 @@
       job.controller.abort();
       session.job=null;
       if(toClipboard){
-        updateOutput(error.name==="NotAllowedError"?"浏览器未允许写入剪贴板，请检查权限后重试。":"复制失败，"+StudioGpu.message(error));
+        updateOutput(clipboardError(error));
       }else{
         exportDialog.close();message(StudioGpu.message(error));
       }

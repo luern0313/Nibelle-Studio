@@ -32,8 +32,9 @@ function buildTools(panel,find,fold){
 }
 
 class LayerTree{
-  constructor(host,app){
+  constructor(host,menu,app){
     this.host=host;this.app=app;this.rows=new Map();this.doc=null;this.thumbnails=null;this.query="";
+    this.menu=menu;this.menuRow=null;
     this.shown=false;this.scrollTop=0;this.ctxFrame=0;
     this.allMasks=new WeakSet();
     this.searchFolds=new Map();
@@ -89,6 +90,15 @@ class LayerTree{
     tree.addEventListener("dblclick",e=>this.onDoubleClick(e));
     tree.addEventListener("keydown",e=>this.onKey(e));
     tree.addEventListener("pointerdown",e=>this.onPointerDown(e));
+    tree.addEventListener("contextmenu",e=>this.openMenu(e));
+    this.menu.addEventListener("focusout",e=>{if(!this.menu.contains(e.relatedTarget))this.closeMenu();});
+    this.menuId=this.menu.querySelector("#layerMenuId");
+    this.copyId=this.menu.querySelector("button");
+    this.copyId.onclick=()=>{
+      const id=this.copyId.value;
+      this.closeMenu(true);
+      this.app.copyLayerId(id);
+    };
     this.reorder=new UI.Reorder(scroll,{
       rowOf:item=>this.rows.get(item),itemOf:row=>this.itemOf(row),
       canDrop:(a,b,above)=>!this.doc.stack.solo&&this.doc.stack.proposedOrder(a,b,above)!==null,
@@ -96,6 +106,38 @@ class LayerTree{
     });
   }
   itemOf(row){return row&&this.doc?.stack.items.get(row.dataset.key)}
+  openMenu(e){
+    if(e.defaultPrevented||e.pointerType==="touch"||this.stopMask||this.reorder.drag)return;
+    // Shader rows share the owner's key. Only a layer row owns a copyable ID.
+    const row=e.target.closest(".layer-row");
+    if(!row||e.target.closest(".lpA-moremask"))return;
+    e.preventDefault();
+    this.closeMenu();
+    UI.hideCard();
+    const item=this.itemOf(row),id=item.node.a.id,menu=this.menu;
+    this.menuRow=row;
+    row.classList.add("is-menu-target");
+    this.menuId.textContent=id||"未设置 ID";
+    this.copyId.querySelector("span").textContent=PanelModel.isGroup(item)?"复制图层组 ID":"复制图层 ID";
+    this.copyId.disabled=!id;
+    this.copyId.value=id||"";
+    menu.hidden=false;
+    menu.title=this.menuId.scrollWidth>this.menuId.clientWidth?this.menuId.textContent:"";
+    const {left,right,top,bottom}=UI.popupBounds(),w=menu.offsetWidth,h=menu.offsetHeight;
+    const {clientX:x,clientY:y}=e;
+    menu.style.left=Math.max(left,x+w>right?x-w:x)+"px";
+    menu.style.top=Math.max(top,y+h>bottom?y-h:y)+"px";
+    (id?this.copyId:menu).focus({preventScroll:true});
+  }
+  closeMenu(restoreFocus=false){
+    const row=this.menuRow;
+    if(!row)return false;
+    this.menuRow=null;
+    row.classList.remove("is-menu-target");
+    this.menu.hidden=true;
+    if(restoreFocus)row.focus({preventScroll:true});
+    return true;
+  }
   isOpen(item){
     if(!this.keep)return item.open;
     return this.searchFolds.get(item)??(item.open||item.children.some(c=>this.keep.has(c)));
@@ -348,11 +390,13 @@ class LayerTree{
     this.context.hidden=false;
   }
   cancelGesture(){
+    if(this.closeMenu(true))return true;
     if(!this.stopMask)return this.reorder.cancel();
     this.stopMask();
     return true;
   }
   cancelInteraction(){
+    this.closeMenu();
     this.stopMask?.();
     this.reorder.clear();
     UI.hideCard();

@@ -39,10 +39,10 @@ class StudioShaderResources {
 }
 
 class LayerPanel extends LayerTree {
-  constructor(commit,onMaskPreview,selectionChanged){
-    const app={commit,
-      showMask:onMaskPreview,hideMask:()=>onMaskPreview(null),selectionChanged};
-    super(document.getElementById("layerPanel"),app);
+  constructor({commit,showMask,selectionChanged,copyLayerId}){
+    super(document.getElementById("layerPanel"),document.getElementById("layerMenu"),{
+      commit,showMask,hideMask:()=>showMask(null),selectionChanged,copyLayerId
+    });
     this.cache=new WeakMap();
     this.tree.id="layerTree";this.scroll.id="layerScroll";
     for(const [selector,id] of [[".lp-roles","paintRoles"],[".lp-solo","soloLayer"],['[data-act="reset"]',"resetLayers"]])
@@ -51,9 +51,13 @@ class LayerPanel extends LayerTree {
       const row=e.target.closest(".lp-treeitem");
       if(row&&!e.target.closest("button"))row.focus({preventScroll:true});
     });
-    document.addEventListener("scroll",UI.hideCard,true);
-    document.addEventListener("pointerdown",UI.hideCard,true);
-    window.addEventListener("resize",UI.hideCard);
+    const dismiss=e=>{
+      UI.hideCard(e);
+      if(e.type!=="pointerdown"||!this.menu.contains(e.target))this.closeMenu();
+    };
+    document.addEventListener("scroll",dismiss,true);
+    document.addEventListener("pointerdown",dismiss,true);
+    window.addEventListener("resize",dismiss);
   }
   open(scene,doc,saved){
     this.close();
