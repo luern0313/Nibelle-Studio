@@ -81,6 +81,7 @@
   for(const i of document.querySelectorAll("[data-icon]"))i.outerHTML=glyph(i.dataset.icon);
   const about=createAboutDialog($);
   const stage=$("stage"),nav=$("nav"),mini=$("mini"),tabList=$("documents");
+  const minus=$("minus"),plus=$("plus");
   let backendRevision=0,recovering=false,mayRecoverDevice=true;
   const aside=$("aside"),splitter=$("sidebarResize");
   const referenceView=$("referenceView"),compareReference=$("compareReference");
@@ -94,7 +95,8 @@
   let frameId=0,toastTimer,navScale=1,navLeft=0,navTop=0,navDirty=true;
   let pendingComposition=null,sidebarDrag=null,activationJob=null,wheelPause=0,failedView=null;
   const canvasTools=new CanvasTools(stage,$("canvasTools"),new CanvasOverlay($("selectionOverlay")),{
-    select:selectFromCanvas,pan:panBy,zoom:setZoom,interaction:syncInteraction,available:()=>StudioGpu.enabled&&!maskView,report:message
+    select:selectFromCanvas,pan:panBy,zoom:setZoom,zoomRange,
+    interaction:syncInteraction,available:()=>StudioGpu.enabled&&!maskView,report:message
   });
   const layers=new LayerPanel(edit=>{
     canvasTools.layersChanged();
@@ -242,28 +244,64 @@
       if(url&&tab.reference?.image!==image)URL.revokeObjectURL(url);
     }
   }
+  function fitScale(scene,w,h){
+    const pad=Math.min(47,w*.05,h*.08);
+    return Math.max(.001,Math.min((w-pad*2)/scene.width,(h-pad*2)/scene.height));
+  }
+  function zoomRange(w=stage.clientWidth,h=stage.clientHeight,k=dpr()){
+    // Keep both fit and the scale at the start of this input reachable after a resize.
+    const fit=fitScale(activeTab.scene,w,h),from=activeTab.camera.zoom;
+    return {min:Math.min(.01/k,fit,from),max:Math.max(32/k,fit,from)};
+  }
+  function updateZoomButtons(w=stage.clientWidth,h=stage.clientHeight,k=dpr()){
+    if(!activeTab||!StudioGpu.enabled){
+      minus.disabled=plus.disabled=true;
+      return;
+    }
+    const {min,max}=zoomRange(w,h,k),zoom=activeTab.camera.zoom;
+    const atMin=CameraPreview.sameScale(zoom,min),atMax=CameraPreview.sameScale(zoom,max);
+    if(minus.disabled!==atMin)minus.disabled=atMin;
+    if(plus.disabled!==atMax)plus.disabled=atMax;
+  }
   function fit(){
     if(!activeTab)return;
+    canvasTools.resetPinch();
     canvasTools.clearHover();
     const {scene,camera}=activeTab;
-    const w=stage.clientWidth,h=stage.clientHeight,pad=Math.min(47,w*.05,h*.08);
-    camera.zoom=Math.max(.001,Math.min((w-pad*2)/scene.width,(h-pad*2)/scene.height));
+    const w=stage.clientWidth,h=stage.clientHeight;
+    camera.zoom=fitScale(scene,w,h);
     camera.panX=(w-scene.width*camera.zoom)/2;camera.panY=(h-scene.height*camera.zoom)/2;
     camera.fitMode=true;queue();
   }
-  function setZoom(scale,x=stage.clientWidth/2,y=stage.clientHeight/2){
-    if(!activeTab)return;
-    canvasTools.clearHover();
+  function originalSize(){
+    if(!activeTab||!StudioGpu.enabled)return;
+    activeTab.camera.fitMode=false;
+    setZoom(1/dpr());
+  }
+  function zoomIn(){setZoom(activeTab.camera.zoom*Math.SQRT2);}
+  function zoomOut(){setZoom(activeTab.camera.zoom/Math.SQRT2);}
+  function setZoom(scale,x,y,range){
+    if(!activeTab||!StudioGpu.enabled)return;
+    if(!range)canvasTools.resetPinch();
     const camera=activeTab.camera;
-    clearTimeout(wheelPause);
-    wheelPause=setTimeout(()=>{wheelPause=0;syncInteraction();},150);
-    syncInteraction();
-    preview.interrupt();
-    const next=Math.max(.01/dpr(),Math.min(32/dpr(),scale)),ratio=next/camera.zoom;
+    const {min,max}=range??zoomRange();
+    const next=Math.max(min,Math.min(max,scale));
+    if(CameraPreview.sameScale(next,camera.zoom))return;
+    canvasTools.clearHover();
+    // Captured pinches already suspend refinement until the last pointer lifts.
+    if(!range){
+      clearTimeout(wheelPause);
+      wheelPause=setTimeout(()=>{wheelPause=0;syncInteraction();},150);
+      syncInteraction();
+      preview.interrupt();
+    }
+    const ratio=next/camera.zoom;
+    x??=stage.clientWidth/2;y??=stage.clientHeight/2;
     camera.panX=x-(x-camera.panX)*ratio;camera.panY=y-(y-camera.panY)*ratio;
     camera.zoom=next;camera.fitMode=false;queue();
   }
   function panBy(dx,dy){
+    if(!dx&&!dy)return;
     const camera=activeTab.camera;
     camera.panX+=dx;camera.panY+=dy;
     camera.fitMode=false;queue();
@@ -303,8 +341,10 @@
       const status=result.exact?"已渲染（"+Math.round(result.ms)+" ms）":failed?"渲染失败":"浏览中";
       if($("status").textContent!==status)$("status").textContent=status;
     }catch(e){renderError(e);}
-    const label=Math.round(zoom*k*100)+"%";
+    const percent=zoom*k*100;
+    const label=(percent<1?Number(percent.toFixed(2)):Math.round(percent))+"%";
     if($("zoom").textContent!==label)$("zoom").textContent=label;
+    updateZoomButtons(w,h,k);
     focusbox(w,h);
   }
   function renderError(error){
@@ -431,7 +471,8 @@
       $("toast").hidden=true;
     }else if(ready)welcomeError.textContent="";
     $("paper").hidden=!ready;
-    for(const id of ["openReference","export","playDrawing","minus","plus","zoom","fit","grid","panTool","selectTool"])$(id).disabled=!ready;
+    for(const id of ["openReference","export","playDrawing","zoom","fit","grid","panTool","selectTool"])$(id).disabled=!ready;
+    updateZoomButtons();
     $("status").textContent=ready?"正在渲染…":"请打开文件";
     if(!ready)$("zoom").textContent="—";
     updateReloadButton();
@@ -739,7 +780,8 @@
       openFiles(entries.length?entries:Array.from(e.dataTransfer.files,file=>({file})));
     }
   });
-  $("fit").onclick=fit;$("zoom").onclick=()=>setZoom(1/dpr());$("plus").onclick=()=>setZoom(activeTab.camera.zoom*1.4142);$("minus").onclick=()=>setZoom(activeTab.camera.zoom/1.4142);
+  $("fit").onclick=fit;$("zoom").onclick=originalSize;
+  plus.onclick=zoomIn;minus.onclick=zoomOut;
   $("grid").onclick=()=>{$("grid").setAttribute("aria-pressed",$("paper").classList.toggle("checked"))};
   function sidebarWidth(){
     return Math.round(aside.getBoundingClientRect().width);
@@ -856,7 +898,6 @@
     if(e.key==="Alt")canvasTools.altChanged(true);
     if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="o"){e.preventDefault();pickDrawings();return}
     if(!activeTab||e.ctrlKey||e.metaKey||e.altKey)return;
-    const camera=activeTab.camera;
     if(e.key.toLowerCase()==="h")canvasTools.setMode("pan");
     if(e.key.toLowerCase()==="v")canvasTools.setMode("select");
     if(e.key==="Escape"){
@@ -864,9 +905,9 @@
       canvasTools.clearSelection();
     }
     if(e.key==="f"||e.key==="F")fit();
-    if(e.key==="1")setZoom(1/dpr());
-    if(e.key==="+"||e.key==="=")setZoom(camera.zoom*1.4142);
-    if(e.key==="-")setZoom(camera.zoom/1.4142);
+    if(e.key==="1")originalSize();
+    if(e.key==="+"||e.key==="=")zoomIn();
+    if(e.key==="-")zoomOut();
     if(e.target===stage&&e.key.startsWith("Arrow")){
       e.preventDefault();
       canvasTools.clearHover();
@@ -939,7 +980,8 @@
   };
   function resize(){
     if(!sidebarDrag&&!aside.hidden)updateSidebarHandle();
-    if(activeTab?.camera.fitMode)fit();else if(activeTab)queue();
+    if(activeTab?.camera.fitMode)fit();
+    else if(activeTab){canvasTools.resetPinch();queue();}
   }
   new ResizeObserver(resize).observe(stage);
   new ResizeObserver(thumbnail).observe(nav);
@@ -948,6 +990,7 @@
     welcomeError.textContent=reason?"GPU 不可用，"+reason:"";
     welcomeControls(false);
     $("export").disabled=!activeTab||!StudioGpu.enabled;
+    updateZoomButtons();
     $("playDrawing").disabled=$("panTool").disabled=$("selectTool").disabled=$("export").disabled;
     if(reason){
       about.failed(reason);
@@ -991,9 +1034,11 @@
   async function recoverRenderer(error){
     if(recovering)return;
     StudioExamples.cancelPending();
+    canvasTools.cancel();
     recovering=true;
     try{
       const lost=StudioGpu.lost;StudioGpu.disable();about.recovering();
+      updateZoomButtons();
       playback.close();$("playDrawing").disabled=true;
       preview?.cancelRefinement();layers.thumbnails?.disconnect();brushes.setPaused(true);
       $("status").textContent="正在恢复渲染器…";$("export").disabled=true;

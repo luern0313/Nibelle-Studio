@@ -1,15 +1,61 @@
 "use strict";
 
+// One input sample transforms the two contact points. Painting never changes
+// these anchors, so an outward move and its return survive even in one frame.
+class PinchGesture {
+  constructor(tools,a,b){
+    this.tools=tools;
+    this.range=tools.zoomRange();
+    this.a=a;this.b=b;
+    this.reset();
+  }
+  reset(){
+    this.fromA=this.a;this.fromB=this.b;
+    this.anchor();
+  }
+  anchor(){
+    this.baseZoom=this.tools.tab.camera.zoom;
+    this.baseSpan=Math.hypot(this.a[0]-this.b[0],this.a[1]-this.b[1]);
+    this.excess=0;
+  }
+  move(a,b){
+    const ax=a[0]-this.a[0],ay=a[1]-this.a[1],bx=b[0]-this.b[0],by=b[1]-this.b[1];
+    if(!ax&&!ay&&!bx&&!by)return;
+    // A sample can contain two unequal steps of a pan. Only opposing
+    // movements establish a new pinch span unconditionally.
+    const opposing=ax*bx+ay*by<0;
+    const previous=Math.hypot(this.a[0]-this.b[0],this.a[1]-this.b[1]);
+    const span=Math.hypot(a[0]-b[0],a[1]-b[1]);
+    const valid=previous>1&&span>1;
+    if(valid){
+      // With staggered moves the second contact may just be catching up.
+      // Only a contact reversing its own travel consumes the overshoot.
+      const returning=this.excess*(span-previous)<0&&(
+        (this.a[0]-this.fromA[0])*ax+(this.a[1]-this.fromA[1])*ay<0||
+        (this.b[0]-this.fromB[0])*bx+(this.b[1]-this.fromB[1])*by<0);
+      if(opposing||returning)this.reset();
+      const target=this.baseZoom*(span/this.baseSpan);
+      this.tools.zoom(target,(this.a[0]+this.b[0])/2,(this.a[1]+this.b[1])/2,this.range);
+      this.excess=target-this.tools.tab.camera.zoom;
+    }
+    this.tools.pan((ax+bx)/2,(ay+by)/2);
+    this.a=a;this.b=b;
+    if(!valid||CameraPreview.sameScale(span,this.baseSpan))this.reset();
+    else if(opposing)this.anchor();
+  }
+}
+
 // Pointer positions and the click threshold are in CSS pixels. Only picking crosses
 // into document coordinates; panning and the SVG overlay share the Studio camera.
 class CanvasTools {
-  constructor(stage,toolbar,overlay,{select,pan,zoom,interaction,available,report}){
+  constructor(stage,toolbar,overlay,{select,pan,zoom,zoomRange,interaction,available,report}){
     this.stage=stage;
     this.toolbar=toolbar;
     this.overlay=overlay;
     this.select=select;
     this.pan=pan;
     this.zoom=zoom;
+    this.zoomRange=zoomRange;
     this.interaction=interaction;
     this.available=available;
     this.report=report;
@@ -17,6 +63,8 @@ class CanvasTools {
     this.mode="pan";
     this.tab=null;
     this.pointers=new Map();
+    this.pinch=null;
+    this.touchPair=null;
     this.pendingPick=false;
     this.pointer=null;
     this.hover=null;
@@ -33,9 +81,27 @@ class CanvasTools {
     for(const type of ["pointerup","pointercancel","lostpointercapture"]){
       stage.addEventListener(type,event=>this.finish(event));
     }
+    // Touch events can supply both positions in one sample. Pointer capture
+    // still owns contact lifetime and single-finger gestures.
+    const startPair=event=>{
+      if(event.target===stage&&event.targetTouches.length===2&&this.pointers.size===2){
+        this.pinch=null;
+        this.touchPair=this.touchPoints(event.targetTouches);
+      }
+    };
+    stage.addEventListener("touchstart",startPair,{passive:true});
+    stage.addEventListener("touchend",startPair,{passive:true});
+    stage.addEventListener("touchmove",event=>{
+      if(!this.touchPair||event.target!==stage||event.targetTouches.length!==2)return;
+      const points=this.touchPoints(event.targetTouches);
+      const pinch=this.pinch??=new PinchGesture(this,...this.touchPair);
+      pinch.move(...points);
+      this.touchPair=points;
+    },{passive:true});
     stage.addEventListener("wheel",event=>{
       if(!this.tab)return;
       event.preventDefault();
+      if(!event.deltaY)return;
       const delta=Math.max(-200,Math.min(200,event.deltaY*(event.deltaMode===1?16:1)));
       this.zoom(this.tab.camera.zoom*Math.exp(-delta*.003),...this.position(event));
     },{passive:false});
@@ -116,6 +182,12 @@ class CanvasTools {
   position(event){
     const box=this.stage.getBoundingClientRect();
     return [event.clientX-box.left,event.clientY-box.top];
+  }
+  touchPoints(touches){
+    const [a,b]=touches;
+    const box=this.stage.getBoundingClientRect();
+    const point=touch=>[touch.clientX-box.left,touch.clientY-box.top];
+    return a.identifier<b.identifier?[point(a),point(b)]:[point(b),point(a)];
   }
   rememberPointer(event){
     // Keep viewport coordinates across H/V. The stage may resize before the next pick.
@@ -207,22 +279,21 @@ class CanvasTools {
       this.pendingPick=false;
       this.syncDrag();
     }
-    this.pointers.set(event.pointerId,position);
-    let dx=position[0]-old[0],dy=position[1]-old[1];
+    const dx=position[0]-old[0],dy=position[1]-old[1];
+    if(!dx&&!dy)return;
     if(this.pointers.size===2){
-      const other=[...this.pointers.entries()].find(([id])=>id!==event.pointerId)[1];
-      const distance=p=>Math.hypot(p[0]-other[0],p[1]-other[1]);
-      const before=distance(old);
-      if(before>1)this.zoom(this.tab.camera.zoom*distance(position)/before,(old[0]+other[0])/2,(old[1]+other[1])/2);
-      dx/=2;dy/=2;
+      if(!this.touchPair)this.pinch??=new PinchGesture(this,...this.pointers.values());
+      this.pointers.set(event.pointerId,position);
+      if(!this.touchPair)this.pinch.move(...this.pointers.values());
+      return;
     }
+    this.pointers.set(event.pointerId,position);
     this.pan(dx,dy);
   }
   finish(event){
     const last=this.pointers.get(event.pointerId);
     if(!last)return;
-    // A tap can cross the drag threshold on release. Established pans and pinches
-    // have already applied their movement in pointermove.
+    // A tap can cross the drag threshold on release.
     const released=this.pendingPick&&event.type==="pointerup"?this.position(event):null;
     this.pointers.delete(event.pointerId);
     this.pendingPick=false;
@@ -236,7 +307,10 @@ class CanvasTools {
       this.scheduleHover();
     }
   }
+  resetPinch(){this.pinch=null;}
   syncDrag(){
+    this.resetPinch();
+    this.touchPair=null;
     this.stage.classList.toggle("dragging",this.dragging);
     this.interaction();
   }
