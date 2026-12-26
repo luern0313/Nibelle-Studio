@@ -177,9 +177,13 @@
     </ol>
   </footer>
 </dialog>
-<dialog id="exportDialog"><form method="dialog"><div class="dialoghead"><h2>导出 PNG</h2><button class="icon" value="cancel" aria-label="关闭导出"><i data-icon="close"></i></button></div>
+<dialog id="exportDialog" aria-labelledby="exportTitle"><form method="dialog"><div class="dialoghead"><h2 id="exportTitle">导出 PNG</h2><button class="icon" value="cancel" aria-label="关闭导出"><i data-icon="close"></i></button></div>
 <label for="ratio">导出倍率</label><select id="ratio"><option value="1">1×（原尺寸）</option><option value="2">2×</option><option value="4">4×</option></select><p id="outputDims"></p>
-<button type="button" id="save" class="primary"><i data-icon="download"></i>保存 PNG</button></form></dialog>
+<p id="exportError" role="alert"></p>
+<div class="export-actions">
+  <button type="button" id="copy"><i data-icon="copy"></i><span>复制到剪贴板</span></button>
+  <button type="button" id="save" class="primary"><i data-icon="download"></i><span>保存 PNG</span></button>
+</div></form></dialog>
 <dialog id="playback" aria-label="绘制演示">
   <div class="pb-stage">
     <div class="pb-paper"><canvas aria-label="绘制过程"></canvas><div class="pb-tip" hidden></div></div>

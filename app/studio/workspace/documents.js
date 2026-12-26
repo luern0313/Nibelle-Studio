@@ -11,6 +11,7 @@ class StudioDocuments {
     this.tabs=[];
     this.active=null;
     this.activation=null;
+    this.activeHold=null;
     this.lastOpenedAt=0;
   }
   add(scene,record,probe=null){
@@ -28,7 +29,13 @@ class StudioDocuments {
     const index=this.tabs.indexOf(tab);
     return this.tabs[index+1]??this.tabs[index-1]??null;
   }
-  activate(tab){
+  // Keep the current scene mounted while other drawings load in the background.
+  holdActive(){
+    let resume;
+    this.activeHold=new Promise(resolve=>{resume=resolve;});
+    return ()=>{this.activeHold=null;resume();};
+  }
+  async activate(tab){
     this.activation?.abort();
     if(tab===this.active)return true;
     // A lost device must not block switching or closing tabs. Recovery builds
@@ -36,6 +43,7 @@ class StudioDocuments {
     if(tab&&!tab.probe&&StudioGpu.enabled&&!StudioGpu.lost){
       return this.updateProbe(tab,()=>this.show(tab),true);
     }
+    if(this.activeHold)await this.activeHold;
     this.show(tab);
     return true;
   }
@@ -44,7 +52,8 @@ class StudioDocuments {
     this.active=tab;
     this.mount(tab);
   }
-  replace(tab,{scene,record,probe}){
+  async replace(tab,{scene,record,probe}){
+    if(this.active===tab&&this.activeHold)await this.activeHold;
     if(!this.has(tab)){
       this.releaseProbe(probe);
       StudioGpu.release(scene);
@@ -108,6 +117,7 @@ class StudioDocuments {
     if(activating)this.activation=job;
     try{
       const probe=await this.makeProbe(tab.scene,job.signal);
+      if(activating&&this.activeHold)await this.activeHold;
       if(job.signal.aborted){this.releaseProbe(probe);return false;}
       const old=tab.probe;
       tab.probe=probe;

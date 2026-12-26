@@ -63,6 +63,7 @@
     warning:"M10.4 4a1.85 1.85 0 0 1 3.2 0l8.2 14.2a1.85 1.85 0 0 1-1.6 2.8H3.8a1.85 1.85 0 0 1-1.6-2.8Z M12 9v4 M12 16.7v.1",
     external:"M6 18 18 6 M6 6h12v12",chevron:"M6 9l6 6 6-6",arrow:"M4 12h16m-7-7 7 7-7 7",
     restore:"M4 10a8 8 0 1 1 2 8 M4 4v6h6",folder:"M3 7V5h6l3 3h8v3 M2 10h20l-3 10H4Z",download:"M12 3v12m-4-4 4 4 4-4 M4 16v4h16v-4",
+    copy:"M10 8h9q2 0 2 2v9q0 2-2 2h-9q-2 0-2-2v-9q0-2 2-2Z M15 5q0-2-2-2H5q-2 0-2 2v8q0 2 2 2",
     file:"M6 2h8l5 5v15H6Z M14 2v6h5",sidebar:"M3 4h18v16H3Z M15 4v16",close:"M6 6l12 12M18 6 6 18",
     minus:"M5 12h14",plus:"M5 12h14M12 5v14",fit:"M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5",
     checker:"M3 3h18v18H3Z M3 9h18M3 15h18M9 3v18M15 3v18",
@@ -94,7 +95,7 @@
   const drawingExtensions=[".nibl",".svg"];
   const drawingTypes=[{description:"Nibelle / SVG 画稿",accept:{"image/svg+xml":drawingExtensions}}];
   $("file").accept=$("reloadFile").accept=drawingExtensions.join(",");
-  let frameId=0,toastTimer;
+  let frameId=0,toastTimer,toastVersion=0;
   let pendingComposition=null,wheelPause=0,failedView=null;
   const comparison=createStudioComparison($,documents,{
     ready,queue,clearHover:()=>canvasTools.clearHover(),renderError,report:message,
@@ -155,6 +156,7 @@
       welcomeError.textContent=text;
       return;
     }
+    toastVersion++;
     toast.textContent=text;toast.hidden=false;toast.scrollTop=0;
     scheduleToastHide();
   }
@@ -396,6 +398,7 @@
   function openFiles(entries){
     if(!entries.length)return;
     StudioExamples.cancelPending();
+    const previousToast=toastVersion;
     const trigger=welcome.contains(document.activeElement)?document.activeElement:null;
     openQueue=openQueue.then(async()=>{
       if(!documents.active)welcomeControls(true,entries[0].example);
@@ -413,7 +416,7 @@
         saveWorkspace({tabs:added.map(tabRecord),activeId:documents.active.id});
       }else if(!documents.active)$("status").textContent=StudioGpu.enabled?"请打开文件":"GPU 不可用";
       if(failures.length)message("打开失败，"+failures.join(" / "));
-      else if(!storageWarning)toast.hidden=true;
+      else if(!storageWarning&&toastVersion===previousToast)toast.hidden=true;
     }).catch(e=>message("打开失败，"+StudioGpu.message(e))).finally(()=>{
       welcomeControls(false);
       if(trigger&&document.activeElement===document.body)tabStrip.focusActive(trigger);
@@ -434,6 +437,7 @@
   }
   async function replaceDrawing(tab,read){
     if(!documents.has(tab)||tab.reloading)return;
+    const previousToast=toastVersion;
     tab.reloading=true;
     updateReloadButton();
     try{
@@ -441,10 +445,10 @@
       if(!documents.has(tab))return;
       if(file.name!==tab.name)throw Error("请选择当前画稿 "+tab.name);
       const drawing=await documents.read(file,handle);
-      if(!documents.replace(tab,drawing))return;
+      if(!await documents.replace(tab,drawing))return;
       tabStrip.setTitle(tab.id,tab.scene.title||tab.name);
       saveWorkspace({tabs:[tabRecord(tab)]});
-      if(documents.active===tab)message("已重新加载 "+tab.name);
+      if(documents.active===tab&&toastVersion===previousToast)message("已重新加载 "+tab.name);
     }catch(e){
       if(e.name!=="AbortError"&&documents.active===tab)message("重新加载失败，"+StudioGpu.message(e));
     }finally{
@@ -523,7 +527,7 @@
   }
   for(const type of ["dragenter","dragover","dragleave","drop"])window.addEventListener(type,e=>{
     if(!e.dataTransfer.types.includes("Files"))return;e.preventDefault();
-    if($("aboutDialog").open||playback.active||!canOpen())return;
+    if(exportSession?.releaseDrawing||$("aboutDialog").open||playback.active||!canOpen())return;
     if(type==="dragenter"){dragCount++;$("drop").hidden=false}
     if(type==="dragleave"&&--dragCount<=0)resetFileDrag();
     if(type==="drop"){
@@ -554,6 +558,8 @@
   });
   stage.ondblclick=()=>{if(ready()&&canvasTools.mode==="pan")fit();};
   window.addEventListener("keydown",e=>{
+    // Without closedby, repeated Escape can send a non-cancelable dialog event.
+    if(e.key==="Escape"&&exportSession?.job?.copying){e.preventDefault();return;}
     if(e.isComposing||playback.active||$("aboutDialog").open||$("exportDialog").open||["INPUT","SELECT","TEXTAREA"].includes(e.target.tagName))return;
     if(e.key==="Alt")canvasTools.altChanged(true);
     if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="o"){e.preventDefault();pickDrawings();return}
@@ -595,48 +601,93 @@
       if(e.button===0&&onBackdrop(e)&&canClose())dialog.close();
     };
   }
-  const exportDialog=$("exportDialog"),saveButton=$("save"),ratio=$("ratio");
+  const exportDialog=$("exportDialog"),saveButton=$("save"),copyButton=$("copy"),ratio=$("ratio");
+  const closeExport=exportDialog.querySelector('[value="cancel"]');
+  const canCopyPng=navigator.clipboard?.write&&window.ClipboardItem&&ClipboardItem.supports?.("image/png")!==false;
   closeOnBackdrop($("aboutDialog"));
-  closeOnBackdrop(exportDialog,()=>!exportSession.busy);
-  function updateOutput(){
+  closeOnBackdrop(exportDialog,()=>!exportSession.job);
+  exportDialog.oncancel=e=>{if(exportSession?.job?.copying)e.preventDefault();};
+  function updateOutput(error=""){
     if(!exportSession)return;
-    const {scene,busy}=exportSession;
+    const {scene,job}=exportSession;
     let valid=false;
     try{
       const [w,h]=Nibelle.outputSize(scene,Number(ratio.value));
       valid=Nibelle.fitsCanvas(w,h);
       $("outputDims").textContent=w+" × "+h+" px（"+(valid?"透明背景":"超出整图导出上限")+"）";
     }catch(error){$("outputDims").textContent=StudioGpu.message(error)}
-    ratio.disabled=busy;saveButton.disabled=busy||!valid;
-    saveButton.textContent=busy?"正在渲染…":"保存 PNG";
+    const disabled=!!job||!valid,copying=!!job?.copying;
+    closeExport.disabled=copying;
+    exportDialog.closedBy=copying?"none":"closerequest";
+    ratio.disabled=!!job;
+    saveButton.disabled=disabled;
+    copyButton.disabled=disabled||!canCopyPng;
+    copyButton.querySelector("span").textContent=copying?"正在复制…":job?.button===copyButton?"正在渲染…":"复制到剪贴板";
+    saveButton.querySelector("span").textContent=job?.button===saveButton?"正在渲染…":"保存 PNG";
+    $("exportError").textContent=error||(canCopyPng?"":"当前浏览器环境不支持复制图片。");
+  }
+  function endExport(){
+    exportSession?.job?.controller.abort();
+    exportSession?.releaseDrawing?.();
+    exportSession=null;
   }
   $("export").onclick=()=>{
     if(!ready())return;
-    exportSession?.controller.abort();
-    exportSession={scene:documents.active.scene,name:documents.active.name,busy:false,controller:new AbortController()};
+    endExport();
+    exportSession={scene:documents.active.scene,name:documents.active.name,job:null};
     ratio.value="1";updateOutput();exportDialog.showModal();
   };
-  exportDialog.onclose=()=>{
-    if(!exportDialog.open){exportSession?.controller.abort();exportSession=null;}
-  };
-  ratio.onchange=updateOutput;
-  saveButton.onclick=async()=>{
-    if(!exportSession||saveButton.disabled)return;
-    const session=exportSession,k=Number(ratio.value);
-    const current=()=>exportSession===session&&exportDialog.open&&documents.active?.scene===session.scene;
-    session.busy=true;updateOutput();
-    try{
+  exportDialog.onclose=()=>{if(!exportDialog.open)endExport();};
+  ratio.onchange=()=>updateOutput();
+  function downloadPng(blob,name,k){
+    const a=document.createElement("a"),url=URL.createObjectURL(blob);
+    const stem=name.slice(0,name.lastIndexOf("."));
+    a.href=url;a.download=stem+(k===1?"":"@"+k+"x")+".png";a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),30000);
+  }
+  async function copyPng(png){
+    // Start the write in the click handler, before yielding for GPU rendering.
+    await navigator.clipboard.write([new ClipboardItem({"image/png":png})]);
+  }
+  copyButton.onclick=saveButton.onclick=async({currentTarget:button})=>{
+    if(!exportSession||button.disabled)return;
+    const session=exportSession,k=Number(ratio.value),toClipboard=button===copyButton;
+    const job={button,controller:new AbortController(),copying:false};
+    session.job=job;
+    if(toClipboard){
+      resetFileDrag();
+      // A failed copy keeps this drawing available for retry or manual save.
+      session.releaseDrawing??=documents.holdActive();
+    }
+    const current=()=>exportSession===session&&session.job===job&&exportDialog.open&&documents.active?.scene===session.scene;
+    async function render(){
       // Present the busy state before GPU readback.
       await new Promise(resolve=>setTimeout(resolve,35));
+      if(!current())throw new DOMException("导出已取消","AbortError");
+      const blob=await StudioGpu.png(session.scene,k,LayerStack.forScene(session.scene).renderState(),job.controller.signal);
+      if(!current())throw new DOMException("导出已取消","AbortError");
+      // Once the clipboard has the PNG, aborting the render cannot cancel the write.
+      if(toClipboard){job.copying=true;updateOutput();}
+      return blob;
+    }
+    updateOutput();
+    try{
+      const png=render();
+      // Observe both failures: a denied write can settle before the render, or mask its error.
+      if(toClipboard)await Promise.all([png,copyPng(png)]);
+      else downloadPng(await png,session.name,k);
       if(!current())return;
-      const blob=await StudioGpu.png(session.scene,k,LayerStack.forScene(session.scene).renderState(),session.controller.signal);
+      exportDialog.close();message(toClipboard?"图片已复制到剪贴板":"PNG 已导出");
+    }catch(error){
       if(!current())return;
-      const a=document.createElement("a"),url=URL.createObjectURL(blob);
-      const stem=session.name.slice(0,session.name.lastIndexOf("."));
-      a.href=url;a.download=stem+(k===1?"":"@"+k+"x")+".png";a.click();
-      setTimeout(()=>URL.revokeObjectURL(url),30000);exportDialog.close();message("PNG 已导出");
-    }catch(error){if(current()){exportDialog.close();message(StudioGpu.message(error))}}
-    finally{if(exportSession===session){session.busy=false;updateOutput()}}
+      job.controller.abort();
+      session.job=null;
+      if(toClipboard){
+        updateOutput(error.name==="NotAllowedError"?"浏览器未允许写入剪贴板，请检查权限后重试。":"复制失败，"+StudioGpu.message(error));
+      }else{
+        exportDialog.close();message(StudioGpu.message(error));
+      }
+    }
   };
   function resize(){
     sidebar.resize();
