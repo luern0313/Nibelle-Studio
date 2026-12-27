@@ -128,13 +128,50 @@ class CanvasPicker {
   }
 }
 
+function createSelectionOptions($,copyLayerReference){
+  const copy=$("copySelectionId"),caption=copy.querySelector("span");
+  const text=$("selectionId"),label=text.querySelector("span"),value=text.querySelector("bdi");
+  copy.onclick=()=>copyLayerReference(copy.value);
+  function sync(scene){
+    const item=LayerStack.forScene(scene).selected;
+    const ref=PanelModel.layerReference(item);
+    if(!item&&document.activeElement===copy)$("stage").focus({preventScroll:true});
+    caption.textContent=copy.ariaLabel=copy.title="复制"+ref.label;
+    copy.value=ref.value;
+    copy.disabled=!item;
+    text.hidden=!item;
+    label.textContent=item?ref.label+":":"";
+    value.textContent=value.title=ref.value;
+  }
+  return {element:$("selectOptions"),sync};
+}
+
+function createCanvasToolOptions($,copyLayerReference){
+  const views={select:createSelectionOptions($,copyLayerReference)};
+  let active;
+  function sync(mode,scene){
+    const next=views[mode];
+    if(active!==next){
+      if(active){
+        if(active.element.contains(document.activeElement))$("stage").focus({preventScroll:true});
+        active.element.hidden=true;
+      }
+      if(next)next.element.hidden=false;
+      active=next;
+    }
+    active?.sync(scene);
+  }
+  return {get height(){return active?.element.offsetHeight??0;},sync};
+}
+
 // Pointer positions and the click threshold are in CSS pixels. Only picking crosses
 // into document coordinates; panning and the SVG overlay share the Studio camera.
 class CanvasTools {
-  constructor(stage,toolbar,overlay,{select,pan,zoom,zoomRange,pinchBy,interaction,ready,available,report}){
+  constructor(stage,toolbar,overlay,{options,select,pan,zoom,zoomRange,pinchBy,interaction,ready,available,report}){
     this.stage=stage;
     this.toolbar=toolbar;
     this.overlay=overlay;
+    this.options=options;
     this.select=select;
     this.pan=pan;
     this.zoomRange=zoomRange;
@@ -201,7 +238,6 @@ class CanvasTools {
     this.tab=tab;
     this.revision=0;
     this.prepareDashes();
-    this.render();
   }
   setMode(mode){
     if(mode===this.mode||!this.ready())return;
@@ -214,8 +250,14 @@ class CanvasTools {
       button.setAttribute("aria-pressed",String(button.dataset.tool===mode));
     }
     this.prepareDashes();
-    this.render();
+    this.refresh();
     this.scheduleHover();
+  }
+  // Only tool, document and selection changes affect controls. Camera and hover
+  // updates go straight to the overlay.
+  refresh(){
+    this.options.sync(this.tab&&this.ready()?this.mode:null,this.tab?.scene);
+    this.render();
   }
   render(){
     const scene=this.selecting?this.tab.scene:null;
@@ -225,7 +267,7 @@ class CanvasTools {
     this.revision++;
     this.prepareDashes();
     this.scheduleHover();
-    this.render();
+    this.refresh();
   }
   cancelPreparation(){
     this.picker.cancel();

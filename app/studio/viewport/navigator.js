@@ -3,6 +3,7 @@
 function createStudioNavigator($,{current,ready,resizing,panBy,interaction,forgetPointer,requestProbe}){
   const nav=$("nav"),mini=$("mini"),stage=$("stage");
   let navScale=1,navLeft=0,navTop=0,navDirty=true,navDrag=null;
+  let insetTop=0;
   const dpr=()=>window.devicePixelRatio||1;
   function probeSize(){return {width:nav.clientWidth*dpr(),height:nav.clientHeight*dpr()};}
   function invalidate(){
@@ -15,7 +16,7 @@ function createStudioNavigator($,{current,ready,resizing,panBy,interaction,forge
     const {scene,camera:{zoom,panX,panY}}=current();
     const cap=(x,b)=>Math.max(0,Math.min(b,x));
     const left=cap(-panX/zoom,scene.width),right=cap((w-panX)/zoom,scene.width);
-    const top=cap(-panY/zoom,scene.height),bottom=cap((h-panY)/zoom,scene.height);
+    const top=cap((insetTop-panY)/zoom,scene.height),bottom=cap((h-panY)/zoom,scene.height);
     const box=$("focusbox");
     // A zero-sized box still has a border. Only a real intersection can be grabbed.
     if(left>=right||top>=bottom){box.hidden=true;return;}
@@ -67,14 +68,15 @@ function createStudioNavigator($,{current,ready,resizing,panBy,interaction,forge
       x=shift(grab.centerX,x-grab.x,scene.width*camera.zoom);
       y=shift(grab.centerY,y-grab.y,scene.height*camera.zoom);
     }
-    panBy(stage.clientWidth/2-x-camera.panX,stage.clientHeight/2-y-camera.panY);
+    camera.insetTop=insetTop;
+    panBy(stage.clientWidth/2-x-camera.panX,camera.centerY(stage.clientHeight)-y-camera.panY);
   }
   mini.onpointerdown=e=>{
     if(!ready()||!e.isPrimary||e.button!==0||resizing()||navDrag)return;
     forgetPointer();
     const point=navigatorPoint(e),{camera}=current(),box=$("focusbox").getBoundingClientRect();
     const inside=e.clientX>=box.left&&e.clientX<box.right&&e.clientY>=box.top&&e.clientY<box.bottom;
-    const grab=inside?{...point,centerX:stage.clientWidth/2-camera.panX,centerY:stage.clientHeight/2-camera.panY}:null;
+    const grab=inside?{...point,centerX:stage.clientWidth/2-camera.panX,centerY:camera.centerY(stage.clientHeight,insetTop)-camera.panY}:null;
     navDrag={id:e.pointerId,x:e.clientX,y:e.clientY,grab,moving:false};
     mini.setPointerCapture(e.pointerId);
     if(!inside)locatePoint(point);
@@ -107,6 +109,13 @@ function createStudioNavigator($,{current,ready,resizing,panBy,interaction,forge
   mini.onpointermove=moveNavigator;
   mini.onpointerup=mini.onpointercancel=mini.onlostpointercapture=finishNavigator;
   new ResizeObserver(thumbnail).observe(nav);
+  // The options bar covers part of the stage without resizing it.
+  new ResizeObserver(([entry])=>{
+    if(insetTop===entry.contentRect.height)return;
+    finishNavigator();
+    insetTop=entry.contentRect.height;
+    focusbox();
+  }).observe($("toolOptions"));
   return {focusbox,refresh:thumbnail,invalidate,probeSize,finish:finishNavigator,
     get captured(){return Boolean(navDrag);},get moving(){return Boolean(navDrag?.moving);}};
 }

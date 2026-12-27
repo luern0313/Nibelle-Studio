@@ -103,7 +103,9 @@
     referenceChanged:()=>{if(exportDialog.open)updateComparisonOption();},
     rememberReference:tab=>saveWorkspace({tabs:[tabRecord(tab)]})
   });
+  const toolOptions=createCanvasToolOptions($,copyLayerReference);
   const canvasTools=new CanvasTools(stage,$("canvasTools"),new CanvasOverlay($("selectionOverlay")),{
+    options:toolOptions,
     select:item=>sidebar.selectFromCanvas(item),pan:panBy,zoom:setZoom,zoomRange,pinchBy,
     interaction:syncInteraction,ready,available:()=>ready()&&!comparison.masking,report:message
   });
@@ -114,7 +116,7 @@
   });
   const sidebar=createStudioSidebar($,{
     overview,changed:layersChanged,showMask:comparison.showMask,interaction:syncInteraction,copyLayerReference,
-    selectionChanged:()=>canvasTools.render(),selecting:()=>canvasTools.selecting
+    selectionChanged:()=>canvasTools.refresh(),selecting:()=>canvasTools.selecting
   });
   function layersChanged(edit){
     canvasTools.layersChanged();
@@ -194,8 +196,14 @@
     canvasTools.resetPinch();
     canvasTools.clearHover();
     const {scene,camera}=documents.active;
-    camera.fit(scene,stage.clientWidth,stage.clientHeight);
+    camera.fit(scene,stage.clientWidth,stage.clientHeight,toolOptions.height,dpr());
     queue();
+  }
+  function syncViewport(){
+    if(!ready())return;
+    const {scene,camera}=documents.active;
+    if(camera.needsFit(scene,stage.clientWidth,stage.clientHeight,dpr()))fit();
+    else{canvasTools.resetPinch();queue();}
   }
   function originalSize(){
     if(!ready())return;
@@ -204,10 +212,12 @@
   }
   function zoomIn(){setZoom(documents.active.camera.zoom*Math.SQRT2);}
   function zoomOut(){setZoom(documents.active.camera.zoom/Math.SQRT2);}
-  function setZoom(scale,x=stage.clientWidth/2,y=stage.clientHeight/2){
+  function setZoom(scale,x=stage.clientWidth/2,y){
     if(!ready())return;
+    const {camera}=documents.active;
+    y??=camera.centerY(stage.clientHeight);
     canvasTools.resetPinch();
-    if(!documents.active.camera.transform({scale,x,y,range:zoomRange()}))return;
+    if(!camera.transform({scale,x,y,range:zoomRange()}))return;
     overview.finish();
     canvasTools.clearHover();
     clearTimeout(wheelPause);
@@ -305,6 +315,7 @@
     }
     $("nav").inert=$("layerPanel").inert=$("brushPanel").inert=disabled;
     for(const id of ["openReference","export","playDrawing","zoom","fit","grid","panTool","selectTool"])$(id).disabled=disabled;
+    canvasTools.refresh();
     comparison.syncControls();
     updateZoomButtons();
     updateReloadButton();
@@ -361,9 +372,7 @@
     }
     updateWorkspace();
     tabStrip.select(tab?.id??null);
-    if(tab){
-      if(tab.camera.fitMode)fit();else queue();
-    }
+    syncViewport();
   }
   async function selectTab(tab){
     try{return await documents.activate(tab)}
@@ -774,8 +783,7 @@
   };
   function resize(){
     sidebar.resize();
-    if(documents.active?.camera.fitMode)fit();
-    else if(documents.active){canvasTools.resetPinch();queue();}
+    syncViewport();
   }
   new ResizeObserver(resize).observe(stage);
   window.addEventListener("resize",resize);
@@ -785,7 +793,7 @@
     syncControls();
     if(reason){
       about.failed(reason);
-      canvasTools.cancel();canvasTools.render();
+      canvasTools.cancel();
       $("status").textContent="GPU 不可用";
       if(documents.active)message("GPU 不可用，"+reason);
     }else about.ready(StudioGpu.adapterInfo);
@@ -827,7 +835,7 @@
       recovering=false;
       syncRendererControls(reason);
       if(StudioGpu.enabled){
-        if(ready()){canvasTools.prepareDashes();overview.refresh();queue();}
+        if(ready()){canvasTools.prepareDashes();overview.refresh();syncViewport();}
         else $("status").textContent="请打开文件";
         syncInteraction();
       }

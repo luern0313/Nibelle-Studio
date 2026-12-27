@@ -77,6 +77,12 @@
 <button id="panTool" type="button" data-tool="pan" title="拖动（H）" aria-label="拖动" aria-keyshortcuts="H" aria-pressed="true"><i data-icon="hand"></i></button>
 <button id="selectTool" type="button" data-tool="select" title="选择（V）" aria-label="选择" aria-keyshortcuts="V" aria-pressed="false"><i data-icon="pointer"></i></button>
 </div>
+<div id="toolOptions">
+  <div id="selectOptions" role="group" aria-label="选择工具选项" hidden>
+    <button id="copySelectionId" type="button" aria-describedby="selectionId" disabled><i data-icon="copy"></i><span></span></button>
+    <span id="selectionId"><span></span> <bdi></bdi></span>
+  </div>
+</div>
 <div id="stage" data-tool="pan">
 <div id="emptyState">
   <p id="restoring" role="status">正在恢复工作区…</p>
