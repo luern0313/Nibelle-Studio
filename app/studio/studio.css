@@ -36,6 +36,22 @@ aside{position:relative;flex:none;border-left:1px solid var(--edge);background:v
 dialog{width:min(350px,90vw);border:1px solid var(--edge);border-radius:14px;padding:23px;color:var(--ink);box-shadow:0 16px 80px #0002}dialog::backdrop{background:#252b2440}dialog form{display:grid;gap:12px}.dialoghead{justify-content:space-between;margin-bottom:4px}dialog label,dialog p{font-size:13px;color:var(--sub)}dialog select{padding:9px 12px;border:1px solid var(--edge);border-radius:6px;background:#f8f8f4}[hidden]{display:none!important}
 /* Modal dialogs are positioned against the viewport, outside the body layout. */
 #aboutDialog,#exportDialog{inset:var(--safe-insets);max-width:calc(var(--safe-width) - 24px);max-height:calc(var(--safe-height) - 24px);overflow:auto;overscroll-behavior:contain}
+.reference-action{position:relative}
+.export-comparison{display:flex;align-items:center;position:relative;gap:2px;border-top:1px solid var(--edge);padding-top:14px}
+.export-comparison label{display:flex;align-items:center;gap:8px;width:fit-content;color:var(--ink);font-size:14px;font-weight:500}
+.export-comparison input{width:15px;height:15px;margin:0;accent-color:var(--accent)}
+.export-comparison :is(label:has(:enabled),input:enabled){cursor:pointer}
+.export-comparison label:has(:disabled){color:var(--sub)}
+.export-comparison.needs-reference{cursor:help}
+.export-comparison.needs-reference:hover .help-tip{display:block}
+.help-button.icon{width:22px;height:22px;padding:0;color:var(--sub);border-radius:50%;cursor:help}
+.help-button .glyph{width:16px;height:16px}
+.help-tip{display:none;position:absolute;bottom:calc(100% + 6px);z-index:6;pointer-events:none;
+  padding:9px 12px;background:#30352f;color:#fff;border-radius:7px;box-shadow:0 4px 14px #171b1824;
+  font-size:12px;line-height:1.65;text-wrap:balance}
+:is(.help-button,#openReference):is(:hover,:focus-visible)+.help-tip{display:block}
+#comparisonHint{left:0;right:0;margin:auto;width:fit-content;max-width:100%;bottom:calc(100% - 6px);white-space:pre-line}
+#referenceHint{left:0;width:min(254px,100cqw - 28px)}
 #exportError{color:var(--warning);overflow-wrap:anywhere}
 #exportError:empty{display:none}
 .export-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px}
@@ -180,12 +196,13 @@ dialog{width:min(350px,90vw);border:1px solid var(--edge);border-radius:14px;pad
 .tools .zoombar{position:static;transform:none}
 .canvas-actions{display:flex;align-items:center;justify-self:end;gap:5px}
 .canvas-actions button:not(.icon){padding:4px 9px;min-height:29px;font-size:12px;white-space:nowrap}
-#playDrawing{gap:4px}
-#playDrawing .glyph{width:14px;height:14px}
-@container (730px < width <= 880px) or (width < 375px){
+#openReference,#playDrawing{gap:4px}
+#openReference .glyph,#playDrawing .glyph{width:14px;height:14px}
+#openReference .glyph{color:var(--sub)}
+@container (730px < width <= 930px) or (width < 375px){
   #playDrawing span{display:none}
 }
-@container (730px < width <= 780px) or (width < 337px){
+@container (730px < width <= 830px) or (width < 350px){
   .canvas-actions{gap:2px}
   .canvas-actions button:not(.icon){padding-inline:5px}
 }

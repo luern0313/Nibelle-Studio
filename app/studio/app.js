@@ -60,6 +60,7 @@
     fullscreen:"M9 4H4v5 M15 4h5v5 M20 15v5h-5 M9 20H4v-5",
     shrink:"M4 9h5V4 M15 4v5h5 M20 15h-5v5 M9 20v-5H4",
     info:"M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M12 11v5 M12 7.5v.2",
+    help:"M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M9 9a3 3 0 1 1 4.6 2.55Q12 12.5 12 14 M12 17v.2",
     warning:"M10.4 4a1.85 1.85 0 0 1 3.2 0l8.2 14.2a1.85 1.85 0 0 1-1.6 2.8H3.8a1.85 1.85 0 0 1-1.6-2.8Z M12 9v4 M12 16.7v.1",
     external:"M6 18 18 6 M6 6h12v12",chevron:"M6 9l6 6 6-6",arrow:"M4 12h16m-7-7 7 7-7 7",
     restore:"M4 10a8 8 0 1 1 2 8 M4 4v6h6",folder:"M3 7V5h6l3 3h8v3 M2 10h20l-3 10H4Z",download:"M12 3v12m-4-4 4 4 4-4 M4 16v4h16v-4",
@@ -99,6 +100,7 @@
   let pendingComposition=null,wheelPause=0,failedView=null;
   const comparison=createStudioComparison($,documents,{
     ready,queue,clearHover:()=>canvasTools.clearHover(),renderError,report:message,
+    referenceChanged:()=>{if(exportDialog.open)updateComparisonOption();},
     rememberReference:tab=>saveWorkspace({tabs:[tabRecord(tab)]})
   });
   const canvasTools=new CanvasTools(stage,$("canvasTools"),new CanvasOverlay($("selectionOverlay")),{
@@ -499,7 +501,7 @@
       }
       const preferred=documents.find(activeId)??documents.tabs.at(-1);
       if(preferred&&!await selectTab(preferred))tabStrip.select(documents.active?.id??null);
-      for(const [tab,reference] of references)comparison.restore(tab,reference);
+      for(const [tab,reference] of references)comparison.attachReference(tab,reference);
       if(failures.length)message("未能恢复，"+failures.join(" / "));
     }catch(e){storageError(e)}
   }
@@ -602,19 +604,37 @@
     };
   }
   const exportDialog=$("exportDialog"),saveButton=$("save"),copyButton=$("copy"),ratio=$("ratio");
+  const exportComparison=$("exportComparison");
   const closeExport=exportDialog.querySelector('[value="cancel"]');
   const canCopyPng=navigator.clipboard?.write&&window.ClipboardItem&&ClipboardItem.supports?.("image/png")!==false;
   closeOnBackdrop($("aboutDialog"));
   closeOnBackdrop(exportDialog,()=>!exportSession.job);
   exportDialog.oncancel=e=>{if(exportSession?.job?.copying)e.preventDefault();};
+  function updateComparisonOption(){
+    const tab=documents.active,hasReference=!!tab.reference?.image&&!tab.referenceLoading;
+    exportComparison.closest(".export-comparison").classList.toggle("needs-reference",!hasReference);
+    exportComparison.disabled=!!exportSession.job||!hasReference;
+    if(!hasReference)exportComparison.checked=false;
+    $("comparisonHint").textContent=hasReference?"左侧是原图，右侧是临摹图。\n临摹图保留当前图层和效果。":
+      tab.referenceLoading?"正在加载原图，加载后即可勾选。":"如需对比 AI 临摹效果，请先在底栏\n加载原图，再勾选此项。";
+  }
+  function comparisonLayout(w,h){
+    const font=Math.max(12,Math.round(Math.min(w/32,h/20)));
+    const column=Math.max(w,4*font),top=Math.round(2.5*font);
+    const left=font+Math.floor((column-w)/2);
+    return {width:2*column+3*font,height:top+h+font,top,left,right:left+column+font,font};
+  }
   function updateOutput(error=""){
     if(!exportSession)return;
     const {scene,job}=exportSession;
+    updateComparisonOption();
     let valid=false;
     try{
       const [w,h]=Nibelle.outputSize(scene,Number(ratio.value));
-      valid=Nibelle.fitsCanvas(w,h);
-      $("outputDims").textContent=w+" × "+h+" px（"+(valid?"透明背景":"超出整图导出上限")+"）";
+      if(!w||!h)throw Error("尺寸不足 1 像素，请提高倍率。");
+      const {width,height}=exportComparison.checked?comparisonLayout(w,h):{width:w,height:h};
+      valid=Nibelle.fitsCanvas(width,height);
+      $("outputDims").textContent=width+" × "+height+" px"+(valid?"":"，超出整图导出上限");
     }catch(error){$("outputDims").textContent=StudioGpu.message(error)}
     const disabled=!!job||!valid,copying=!!job?.copying;
     closeExport.disabled=copying;
@@ -635,13 +655,46 @@
     if(!ready())return;
     endExport();
     exportSession={scene:documents.active.scene,name:documents.active.name,job:null};
+    exportComparison.checked=false;
     ratio.value="1";updateOutput();exportDialog.showModal();
   };
   exportDialog.onclose=()=>{if(!exportDialog.open)endExport();};
-  ratio.onchange=()=>updateOutput();
-  function downloadPng(blob,name,k){
+  ratio.onchange=exportComparison.onchange=()=>updateOutput();
+  async function comparisonPng(reference,png,signal){
+    const drawing=await createImageBitmap(png);
+    const {width:w,height:h}=drawing;
+    const {width,height,top,left,right,font}=comparisonLayout(w,h);
+    const canvas=createRenderCanvas(width,height);
+    try{
+      signal.throwIfAborted();
+      const ctx=canvas.getContext("2d");
+      // White margins and headings, with transparent image areas.
+      ctx.fillStyle="#fff";
+      ctx.fillRect(0,0,width,height);
+      ctx.fillStyle="#242824";
+      ctx.font='600 '+font+'px "Microsoft YaHei","PingFang SC",sans-serif';
+      ctx.textAlign="center";ctx.textBaseline="middle";
+      for(const [x,label] of [[left,"原图"],[right,"临摹图"]]){
+        ctx.fillText(label,x+w/2,top/2);
+        ctx.clearRect(x,top,w,h);
+      }
+      // Match the viewport's object-fit: contain, independent of zoom and pan.
+      const scale=Math.min(w/reference.naturalWidth,h/reference.naturalHeight);
+      const rw=reference.naturalWidth*scale,rh=reference.naturalHeight*scale;
+      ctx.imageSmoothingQuality="high";
+      ctx.drawImage(reference,left+(w-rw)/2,top+(h-rh)/2,rw,rh);
+      ctx.drawImage(drawing,right,top);
+      const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));
+      if(!blob)throw Error("无法生成对比图，请降低导出倍率后重试。");
+      return blob;
+    }finally{
+      drawing.close();
+      canvas.width=canvas.height=1;
+    }
+  }
+  function downloadPng(blob,name,k,comparison){
     const a=document.createElement("a"),url=URL.createObjectURL(blob);
-    const stem=name.slice(0,name.lastIndexOf("."));
+    const stem=name.slice(0,name.lastIndexOf("."))+(comparison?"-对比图":"");
     a.href=url;a.download=stem+(k===1?"":"@"+k+"x")+".png";a.click();
     setTimeout(()=>URL.revokeObjectURL(url),30000);
   }
@@ -662,6 +715,7 @@
   copyButton.onclick=saveButton.onclick=async({currentTarget:button})=>{
     if(!exportSession||button.disabled)return;
     const session=exportSession,k=Number(ratio.value),toClipboard=button===copyButton;
+    const reference=exportComparison.checked?documents.active.reference.image:null;
     const job={button,controller:new AbortController(),copying:false};
     session.job=job;
     if(toClipboard){
@@ -674,7 +728,9 @@
       // Present the busy state before GPU readback.
       await new Promise(resolve=>setTimeout(resolve,35));
       if(!current())throw new DOMException("导出已取消","AbortError");
-      const blob=await StudioGpu.png(session.scene,k,LayerStack.forScene(session.scene).renderState(),job.controller.signal);
+      const {signal}=job.controller;
+      const png=await StudioGpu.png(session.scene,k,LayerStack.forScene(session.scene).renderState(),signal);
+      const blob=reference?await comparisonPng(reference,png,signal):png;
       if(!current())throw new DOMException("导出已取消","AbortError");
       // Once the clipboard has the PNG, aborting the render cannot cancel the write.
       if(toClipboard){job.copying=true;updateOutput();}
@@ -685,7 +741,7 @@
       const png=render();
       // Observe both failures: a denied write can settle before the render, or mask its error.
       if(toClipboard)await Promise.all([png,copyPng(png)]);
-      else downloadPng(await png,session.name,k);
+      else downloadPng(await png,session.name,k,!!reference);
       if(!current())return;
       exportDialog.close();message(toClipboard?"图片已复制到剪贴板":"PNG 已导出");
     }catch(error){

@@ -43,7 +43,7 @@ test("offline Studio: opening, zoom, PNG export, native compositing and brush co
       return image.toDataURL().split(",")[1];
     });
     const chooseReference=page.waitForEvent("filechooser");
-    await page.getByRole("button",{name:"打开原图"}).click();
+    await page.getByRole("button",{name:"加载原图"}).click();
     await (await chooseReference).setFiles({name:"reference.png",mimeType:"image/png",buffer:Buffer.from(referencePNG,"base64")});
     await page.waitForFunction(()=>!document.getElementById("compareReference").disabled);
     assert(!(await referenceView.isVisible()));

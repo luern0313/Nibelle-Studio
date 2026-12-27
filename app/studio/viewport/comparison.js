@@ -2,7 +2,7 @@
 
 // Reference images and masks share the area covering the current drawing.
 // Each owns its own asynchronous work and can be dismissed independently.
-function createStudioComparison($,documents,{ready,queue,clearHover,renderError,rememberReference,report}){
+function createStudioComparison($,documents,{ready,queue,clearHover,renderError,rememberReference,referenceChanged,report}){
   const stage=$("stage"),referenceView=$("referenceView"),compareReference=$("compareReference");
   let referenceTarget=null,heldReference=null,maskView=null;
 
@@ -73,17 +73,20 @@ function createStudioComparison($,documents,{ready,queue,clearHover,renderError,
     const reference=documents.active?.reference?.image?documents.active.reference:null;
     hideReference();
     referenceView.replaceChildren(...(reference?[reference.image]:[]));
-    syncControls();
-    compareReference.title=reference?reference.name+"（按住显示原图，松开恢复画稿）":"请先打开原图";
   }
-  async function attachReference(tab,reference,remember){
+  async function attachReference(tab,reference,remember=false){
     if(!tab||!reference||!documents.has(tab))return;
+    // Reserve the revision before loading an example so a manual choice always wins.
     const ticket=++tab.referenceRevision;
+    tab.referenceLoading=true;
+    if(documents.active===tab)syncControls();
     let url,image;
     try{
-      const {name}=reference;
+      const loaded=await reference;
+      if(!documents.has(tab)||ticket!==tab.referenceRevision)return;
+      const {name,blob:source}=loaded;
       // A disk-backed File can become unreadable after it changes on disk.
-      const blob=remember?new Blob([await reference.blob.arrayBuffer()],{type:reference.blob.type}):reference.blob;
+      const blob=source instanceof File?new Blob([await source.arrayBuffer()],{type:source.type}):source;
       if(!documents.has(tab)||ticket!==tab.referenceRevision)return;
       url=URL.createObjectURL(blob);image=new Image();image.alt="原图";image.src=url;
       await image.decode();
@@ -94,13 +97,23 @@ function createStudioComparison($,documents,{ready,queue,clearHover,renderError,
       if(previous?.url)URL.revokeObjectURL(previous.url);
       if(remember)rememberReference(tab);
     }catch(e){
-      if(documents.active===tab&&ticket===tab.referenceRevision)report("打开原图失败，"+e.message);
+      if(documents.active===tab&&ticket===tab.referenceRevision)report("加载原图失败，"+e.message);
     }finally{
       if(url&&tab.reference?.image!==image)URL.revokeObjectURL(url);
+      if(ticket===tab.referenceRevision){
+        tab.referenceLoading=false;
+        if(documents.active===tab){
+          syncControls();
+          referenceChanged();
+        }
+      }
     }
   }
   function syncControls(){
-    compareReference.disabled=!ready()||!documents.active.reference?.image;
+    const tab=documents.active,reference=tab?.reference;
+    compareReference.disabled=!ready()||tab.referenceLoading||!reference?.image;
+    compareReference.title=tab?.referenceLoading?"正在加载原图…":
+      reference?.image?reference.name+"（按住显示原图，松开恢复画稿）":"请先加载原图";
   }
   function invalidate(){
     if(!maskView)return;
@@ -143,7 +156,7 @@ function createStudioComparison($,documents,{ready,queue,clearHover,renderError,
   compareReference.onblur=hideReference;
 
   return {showMask,hideReference,draw,invalidate,syncControls,open:showTabReference,
-    restore:(tab,reference)=>attachReference(tab,reference,false),
+    attachReference,
     get masking(){return Boolean(maskView);},
     get covered(){return Boolean(maskView)||heldReference!==null;}};
 }

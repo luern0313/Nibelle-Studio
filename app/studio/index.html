@@ -134,8 +134,11 @@
 <div class="canvas-actions">
 <input id="referenceFile" type="file" accept="image/*" hidden>
 <input id="reloadFile" type="file" hidden>
-<button id="openReference" type="button" disabled>打开原图</button>
-<button id="compareReference" type="button" aria-controls="referenceView" aria-pressed="false" title="请先打开原图" disabled>对比原图</button>
+<div class="reference-action">
+  <button id="openReference" type="button" aria-describedby="referenceHint" disabled>加载原图<i data-icon="help"></i></button>
+  <span class="help-tip" id="referenceHint" role="tooltip">加载原图后，按住「对比原图」查看。<br>也可导出对比图，展示 AI 临摹效果。</span>
+</div>
+<button id="compareReference" type="button" aria-controls="referenceView" aria-pressed="false" title="请先加载原图" disabled>对比原图</button>
 <button id="playDrawing" type="button" aria-label="绘制演示" title="绘制演示" aria-haspopup="dialog" aria-controls="playback" disabled><i data-icon="play"></i><span>绘制演示</span></button>
 <button class="icon" id="reloadDrawing" type="button" title="重新加载当前画稿" aria-label="重新加载当前画稿" disabled><i data-icon="refresh"></i></button>
 <button class="icon" id="grid" aria-label="透明底纹" aria-pressed="true" title="透明底纹"><i data-icon="checker"></i></button>
@@ -182,10 +185,15 @@
   </footer>
 </dialog>
 <dialog id="exportDialog" aria-labelledby="exportTitle"><form method="dialog"><div class="dialoghead"><h2 id="exportTitle">导出 PNG</h2><button class="icon" value="cancel" aria-label="关闭导出"><i data-icon="close"></i></button></div>
-<label for="ratio">导出倍率</label><select id="ratio"><option value="1">1×（原尺寸）</option><option value="2">2×</option><option value="4">4×</option></select><p id="outputDims"></p>
+<label for="ratio">导出倍率</label><select id="ratio"><option value="0.5">0.5×</option><option value="1" selected>1×（原尺寸）</option><option value="2">2×</option><option value="4">4×</option></select><p id="outputDims" aria-live="polite"></p>
+<div class="export-comparison">
+  <label><input id="exportComparison" type="checkbox" aria-describedby="comparisonHint" disabled>导出与原图的对比图</label>
+  <button class="icon help-button" type="button" aria-label="对比图导出说明" aria-describedby="comparisonHint"><i data-icon="help"></i></button>
+  <span class="help-tip" id="comparisonHint" role="tooltip"></span>
+</div>
 <p id="exportError" role="alert"></p>
 <div class="export-actions">
-  <button type="button" id="copy"><i data-icon="copy"></i><span>复制到剪贴板</span></button>
+  <button type="button" id="copy" class="primary"><i data-icon="copy"></i><span>复制到剪贴板</span></button>
   <button type="button" id="save" class="primary"><i data-icon="download"></i><span>保存 PNG</span></button>
 </div></form></dialog>
 <dialog id="playback" aria-label="绘制演示">
