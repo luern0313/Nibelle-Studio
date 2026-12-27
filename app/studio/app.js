@@ -77,7 +77,7 @@
   }
   const welcome=$("welcome"),welcomeError=$("welcomeError");
   StudioExamples.mount({
-    open:file=>openFiles([{file,example:true}]),
+    open:(file,version)=>openFiles([{file,example:version}]),
     report:text=>{welcomeError.textContent=text;}
   });
   for(const i of document.querySelectorAll("[data-icon]"))i.outerHTML=glyph(i.dataset.icon);
@@ -172,7 +172,8 @@
   }
   function tabRecord(tab){
     const {id,openedAt,name,bytes,source,handle,example,reference}=tab;
-    return {id,openedAt,name,bytes,source,handle,example,reference:reference&&{name:reference.name,blob:reference.blob}};
+    const saved=reference&&!reference.builtin?{name:reference.name,blob:reference.blob}:null;
+    return {id,openedAt,name,bytes,source,handle,example,reference:saved};
   }
   function zoomRange(w=stage.clientWidth,h=stage.clientHeight,k=dpr()){
     return documents.active.camera.range(documents.active.scene,w,h,k);
@@ -335,6 +336,7 @@
     comparison.open();
     if(tab){
       sidebar.open(tab.scene,tab.bytes,tab.panelState);
+      if(tab.example&&!tab.reference&&!tab.referenceLoading)comparison.attachReference(tab,StudioExamples.referenceFor(tab));
       if(tab.probe){
         const oldView=$("view"),fresh=oldView.cloneNode(false);
         fresh.style.transform="";fresh.dataset.quality="preview";oldView.replaceWith(fresh);
@@ -449,7 +451,7 @@
       const drawing=await documents.read(file,handle);
       if(!await documents.replace(tab,drawing))return;
       tabStrip.setTitle(tab.id,tab.scene.title||tab.name);
-      saveWorkspace({tabs:[tabRecord(tab)]});
+      if(!tab.example)saveWorkspace({tabs:[tabRecord(tab)]});
       if(documents.active===tab&&toastVersion===previousToast)message("已重新加载 "+tab.name);
     }catch(e){
       if(e.name!=="AbortError"&&documents.active===tab)message("重新加载失败，"+StudioGpu.message(e));

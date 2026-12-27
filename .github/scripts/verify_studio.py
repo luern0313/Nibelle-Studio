@@ -61,6 +61,8 @@ def verify():
     expected = page.assets | {"index.html", wasm, wasm + ".js"}
     for entry in page.catalog:
         expected.update(f"examples/{entry['title']}.{ext}" for ext in ("js", "png"))
+        if entry.get("reference"):
+            expected.add(f"examples/{entry['title']}.reference.js")
     files = {file.relative_to(STUDIO).as_posix(): file for file in STUDIO.rglob("*") if file.is_file()}
     if expected != files.keys():
         raise SystemExit(f"Missing: {sorted(expected - files.keys())}\nUnreferenced: {sorted(files.keys() - expected)}")

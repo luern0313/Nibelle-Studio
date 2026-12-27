@@ -3,13 +3,14 @@
 const StudioExamples = (() => {
   const folder = "examples/";
   const loadTimeoutMs = 30000;
+  const catalog = JSON.parse(document.getElementById("exampleCatalog").textContent);
   let pending = null;
 
   function mount(actions) {
-    const catalog = JSON.parse(document.getElementById("exampleCatalog").textContent);
     const list = document.getElementById("examples");
     const row = document.getElementById("exampleRow").content.firstElementChild;
-    for (const {title, author, model} of catalog) {
+    for (const entry of catalog) {
+      const {title, author, model} = entry;
       const button = row.cloneNode(true);
       button.querySelector("strong").textContent = title;
       const credit = button.querySelector("small");
@@ -21,61 +22,80 @@ const StudioExamples = (() => {
       const preview = button.querySelector("img");
       preview.onerror = () => { preview.hidden = true; };
       preview.src = folder + title + ".png";
-      button.onclick = () => select(title, button, actions);
+      button.onclick = () => select(entry, button, actions);
       list.append(button);
     }
   }
 
-  function drawingFile(title, data) {
-    if (!data) throw Error("示例画稿数据为空");
-    const bytes = Uint8Array.fromBase64
+  function decode(data) {
+    if (!data) throw Error("示例数据为空");
+    return Uint8Array.fromBase64
       ? Uint8Array.fromBase64(data)
       : Uint8Array.from(atob(data), c => c.charCodeAt(0));
-    return new File([bytes], title + ".nibl");
   }
 
-  function detachPending() {
-    if (!pending) return;
-    const {button, script, timer} = pending;
-    pending = null;
-    clearTimeout(timer);
-    // Removing a script need not stop its download. Detach both callbacks
-    // so a late response cannot open a tab or overwrite a newer error.
-    script.onload = script.onerror = null;
-    script.remove();
-    return button;
+  // Classic scripts also work on file: URLs, where fetching local bytes is blocked.
+  function loadScript(filename, loaded, failed) {
+    const script = document.createElement("script");
+    script.src = folder + filename;
+    function detach() {
+      clearTimeout(timer);
+      // A detached script can still finish downloading. Ignore late results.
+      script.onload = script.onerror = null;
+      script.remove();
+    }
+    script.onload = () => { detach(); loaded(script); };
+    script.onerror = () => { detach(); failed("未能加载，请检查示例文件"); };
+    const timer = setTimeout(() => { detach(); failed("加载超时，请重试"); }, loadTimeoutMs);
+    document.head.append(script);
+    return detach;
+  }
+
+  const find = name => catalog.find(item => item.title + ".nibl" === name);
+  const pathFor = ({title, version}, suffix) => title + suffix + (version ? "?v=" + version : "");
+  const readScript = filename => new Promise((resolve, reject) =>
+    loadScript(filename, resolve, reason => reject(Error(reason))));
+  const drawingFile = (entry, script) => new File([decode(script.nibl)], entry.title + ".nibl");
+
+  function referenceFor({name, example}) {
+    const entry = find(name);
+    if (!entry?.reference || entry.version !== example) return null;
+    return readScript(pathFor(entry, ".reference.js")).then(script => ({
+      builtin:true,
+      name:"《" + entry.title + "》原图作者 " + entry.author,
+      // Read only after the tab has accepted this request.
+      get blob() { return new Blob([decode(script.reference)], {type:"image/webp"}); }
+    }));
   }
 
   function cancelPending() {
-    detachPending()?.removeAttribute("aria-busy");
+    if (!pending) return;
+    pending.detach();
+    pending.button.removeAttribute("aria-busy");
+    pending = null;
   }
 
-  function select(title, button, {open, report}) {
+  function select(entry, button, {open, report}) {
+    const {title, version = 1} = entry;
     if (pending?.button === button) return;
     cancelPending();
     report("");
     button.setAttribute("aria-busy", "true");
 
-    // Classic scripts work on file: URLs. Each carries its own drawing.
-    const script = document.createElement("script");
-    script.src = folder + title + ".js";
     function fail(reason) {
       cancelPending();
       report("打开失败，" + title + "（" + reason + "）");
     }
-    script.onload = () => {
+    const detach = loadScript(pathFor(entry, ".js"), script => {
       let file;
-      try { file = drawingFile(title, script.nibl); }
+      try { file = drawingFile(entry, script); }
       catch (error) { fail(error.message); return; }
       // The script is done, but the row stays busy until the drawing opens.
-      detachPending();
-      open(file).finally(() => button.removeAttribute("aria-busy"));
-    };
-    script.onerror = () => fail("未能加载示例画稿，请检查示例文件");
-    const timer = setTimeout(() => fail("加载超时，请重试"), loadTimeoutMs);
-    pending = {button, script, timer};
-    document.head.append(script);
+      pending = null;
+      open(file, version).finally(() => button.removeAttribute("aria-busy"));
+    }, fail);
+    pending = {button, detach};
   }
 
-  return {mount, cancelPending};
+  return {mount, cancelPending, referenceFor};
 })();

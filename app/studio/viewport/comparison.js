@@ -84,7 +84,7 @@ function createStudioComparison($,documents,{ready,queue,clearHover,renderError,
     try{
       const loaded=await reference;
       if(!documents.has(tab)||ticket!==tab.referenceRevision)return;
-      const {name,blob:source}=loaded;
+      const {name,blob:source,builtin}=loaded;
       // A disk-backed File can become unreadable after it changes on disk.
       const blob=source instanceof File?new Blob([await source.arrayBuffer()],{type:source.type}):source;
       if(!documents.has(tab)||ticket!==tab.referenceRevision)return;
@@ -92,7 +92,7 @@ function createStudioComparison($,documents,{ready,queue,clearHover,renderError,
       await image.decode();
       if(!documents.has(tab)||ticket!==tab.referenceRevision)return;
       const previous=tab.reference;
-      tab.reference={name,blob,image,url};
+      tab.reference={name,blob,image,url,builtin};
       if(documents.active===tab)showTabReference();
       if(previous?.url)URL.revokeObjectURL(previous.url);
       if(remember)rememberReference(tab);
