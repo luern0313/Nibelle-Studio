@@ -191,7 +191,7 @@
   </footer>
 </dialog>
 <dialog id="exportDialog" aria-labelledby="exportTitle"><form method="dialog"><div class="dialoghead"><h2 id="exportTitle">导出 PNG</h2><button class="icon" value="cancel" aria-label="关闭导出"><i data-icon="close"></i></button></div>
-<label for="ratio">导出倍率</label><select id="ratio"><option value="0.5">0.5×</option><option value="1" selected>1×（原尺寸）</option><option value="2">2×</option><option value="4">4×</option></select><p id="outputDims" aria-live="polite"></p>
+<p id="ratioLabel">导出倍率</p><select id="ratio" aria-labelledby="ratioLabel"><option value="0.5">0.5×</option><option value="1" selected>1×（原尺寸）</option><option value="2">2×</option><option value="4">4×</option></select><p id="outputDims" aria-live="polite"></p>
 <div class="export-comparison">
   <label><input id="exportComparison" type="checkbox" aria-describedby="comparisonHint" disabled>导出与原图的对比图</label>
   <button class="icon help-button" type="button" aria-label="对比图导出说明" aria-describedby="comparisonHint"><i data-icon="help"></i></button>
