@@ -657,8 +657,8 @@
     exportComparison.closest(".export-comparison").classList.toggle("needs-reference",!hasReference);
     exportComparison.disabled=!!exportSession.job||!hasReference;
     if(!hasReference)exportComparison.checked=false;
-    $("comparisonHint").textContent=hasReference?"左侧是原图，右侧是临摹图。\n临摹图保留当前图层和效果。":
-      tab.referenceLoading?"正在加载原图，加载后即可勾选。":"如需对比 AI 临摹效果，请先在底栏\n加载原图，再勾选此项。";
+    $("comparisonHint").textContent=hasReference?"可对比原图与临摹图效果":
+      tab.referenceLoading?"正在加载原图":"如工程为 AI 临摹，在底栏加载原图后，\n可勾选此项对比原图与临摹图效果";
   }
   function comparisonLayout(w,h){
     const font=Math.max(12,Math.round(Math.min(w/32,h/20)));
