@@ -294,12 +294,12 @@ let wasm_bindgen;
         WASM_VECTOR_LEN = arg.length;
         return ptr;
     }
-    function __wasm_bindgen_func_elem_3820(arg0, arg1, arg2) {
-        wasm.__wasm_bindgen_func_elem_3820(arg0, arg1, addHeapObject(arg2));
-    }
-
     function __wasm_bindgen_func_elem_3842(arg0, arg1, arg2) {
         wasm.__wasm_bindgen_func_elem_3842(arg0, arg1, addHeapObject(arg2));
+    }
+
+    function __wasm_bindgen_func_elem_3820(arg0, arg1, arg2) {
+        wasm.__wasm_bindgen_func_elem_3820(arg0, arg1, addHeapObject(arg2));
     }
 
     function __wasm_bindgen_func_elem_4828(arg0, arg1, arg2, arg3) {

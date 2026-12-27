@@ -84,8 +84,8 @@ class ShaderPackage(unittest.TestCase):
             xml=blur_file.read_text(encoding="utf-8")
             authored_off=xml.replace('id="warm-use" ref=', 'id="warm-use" enabled="false" ref=')
             blur_file.write_text(authored_off,encoding="utf-8")
-            np.testing.assert_array_equal(render("--draft",draft),disabled["sheet@effect:warm-use"])
-            np.testing.assert_array_equal(render("--draft",draft,"--enable","sheet@effect:warm-use"),full)
+            np.testing.assert_array_equal(render("--draft",draft),disabled["print-tone@effect:warm-use"])
+            np.testing.assert_array_equal(render("--draft",draft,"--enable","print-tone@effect:warm-use"),full)
             def stack(entries):
                 declarations="".join(f'<nib:effect id="test-{i}" builtin="{name}@1"/>' for i,name in enumerate(entries))
                 applications="".join(f'<nib:apply id="proof-{i}" ref="#test-{i}"/>' for i in range(len(entries)))

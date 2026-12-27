@@ -19,7 +19,7 @@ test("细线树用首项和余数预览，展开后逐处开关，参数只在�
     const fold=row=>row.locator('[data-act="fold"]');
     const branch=row=>row.locator("xpath=following-sibling::ul[1]");
     const list=row=>branch(row).locator(":scope > .lpA-use");
-    const group=row("bonbons"),leaf=row("wall"),root=page.locator(".lpA-root");
+    const group=row("bonbons"),leaf=row("wall"),tone=row("print-tone");
     const stroke=row("stroke");
     assert.equal(await stroke.locator(".lpA-brush").count(),1);
     assert.equal(await stroke.locator(".lpA-preview").getAttribute("data-kind"),"effect");
@@ -78,14 +78,16 @@ test("细线树用首项和余数预览，展开后逐处开关，参数只在�
     assert.equal(await list(group).locator("[aria-expanded],.lp-desc").count(),0);
     await fold(group).click();
     assert.equal(await list(group).count(),0);
-    await fold(root).click();
-    assert.equal(await list(root).locator("[data-binding]").count(),2);
-    await fold(root).click();
+    assert.equal(await tone.getAttribute("data-layer-type"),"adjustmentLayer");
+    await fold(tone).click();
+    assert.deepEqual(await list(tone).locator("[data-binding]").evaluateAll(bs=>bs.map(b=>b.dataset.binding)),[
+      "print-tone@effect:warm-use","print-tone@effect:halftone-use"]);
+    await fold(tone).click();
     await leaf.focus();await leaf.press("ArrowRight");
     assert.equal(await list(leaf).locator("[data-binding]").count(),2);
     await list(leaf).getByRole("button",{name:/定位取样来源/}).click();
     assert.equal(await row("behind").getAttribute("aria-selected"),"true");
-    assert.equal(await root.getAttribute("aria-expanded"),"false");
+    assert.equal(await tone.getAttribute("aria-expanded"),"false");
     await page.getByRole("button",{name:"查找图层"}).click();
     await page.getByRole("searchbox").fill("取样罐壁");
     await fold(leaf).click();

@@ -53,9 +53,9 @@ test("Studio opens a shader package, previews its bindings and exports the curre
     native("pack","--draft",inactive,"--out",optional);
     await page.locator("#file").setInputFiles(optional);
     await page.waitForFunction(()=>document.querySelector("#filename")?.textContent==="optional.nibl");
-    await page.locator(".lpA-root [data-act=fold]").click();
-    assert.equal(await bind("sheet@effect:warm-use").getAttribute("aria-pressed"),"false");
-    await bind("sheet@effect:warm-use").click();await ready();
+    await page.locator('[data-layer-id="print-tone"] [data-action="fold"]').click();
+    assert.equal(await bind("print-tone@effect:warm-use").getAttribute("aria-pressed"),"false");
+    await bind("print-tone@effect:warm-use").click();await ready();
     assert.deepEqual(fs.readFileSync(await save("enabled.png")),baseline);
     const defaults=path.join(dir,"defaults.nibl");
     fs.writeFileSync(source,fs.readFileSync(source,"utf8")
@@ -119,13 +119,12 @@ test("多 Shader 样包逐处切换六个额外挂载，Studio 导出与原生 G
       ["bonbons@effect:screen-use", false],
       ["wall@effect:split-use", true],
       ["stroke@effect:jitter-use", true],
-      ["sheet@effect:halftone-use", false],
+      ["print-tone@effect:halftone-use", false],
     ]) {
       const button = page.locator(`[data-binding="${address}"]`);
       const owner = address.split("@")[0];
       if (await button.count() === 0) {
-        const row = owner === "sheet" ? ".lpA-root" : `[data-layer-id="${owner}"]`;
-        await page.locator(row + ' [data-act="fold"]').click();
+        await page.locator(`[data-layer-id="${owner}"] [data-action="fold"]`).click();
       }
       assert.equal(await button.getAttribute("aria-pressed"), String(enabled), address);
       await button.click();

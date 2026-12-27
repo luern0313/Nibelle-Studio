@@ -47,7 +47,6 @@
   background:#f5f3ee conic-gradient(#ebe9e2 25%,transparent 0 50%,#ebe9e2 0 75%,transparent 0) 0 0/10px 10px}
 .lp-pic-group{overflow:visible;box-shadow:3px -3px 0 -1px var(--paper),3px -3px 0 0 #cdcac1}
 .lp-pic-group>canvas{border-radius:4px}
-.lp-pic-canvas{display:grid;place-items:center;background:#efefe9;color:var(--k-effect)}
 .lp-canvas{display:block;transition:opacity .2s}
 .lp-canvas.lp-stale{opacity:.55}
 .lp button.lp-mask{position:relative;display:block;flex:none;padding:0;overflow:hidden;border-radius:3px;background:#000;outline:1px solid #38312750;outline-offset:-1px;cursor:zoom-in;touch-action:none}

@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:nib="urn:nibelle:paint:2" id="sheet"
-     width="240" height="144" viewBox="0 0 240 144" data-nibelle-version="2" nib:effects="#proof">
+     width="240" height="144" viewBox="0 0 240 144" data-nibelle-version="2">
   <defs>
     <nib:module id="candies" src="shaders/candies.wgsl"/>
     <nib:module id="ink" src="shaders/ink.wgsl"/>
@@ -36,4 +36,5 @@
   <rect id="wall" aria-label="取样罐壁" nib:effects="#glass-stack" x="146" y="31" width="65" height="77" rx="14" fill="white"/>
   <path id="rim" aria-label="罐口前沿" fill="none" stroke="#745664" stroke-width="3" d="M144 34Q177 21 213 34Q180 47 144 34Z"/>
   <path id="stroke" aria-label="干笔中心线" fill="none" stroke="#5b4051" stroke-width="4.5" nib:brush="fine-ink" nib:pressure="0:.3 .35:1 .8:.7 1:.2" d="M18 20Q47 9 78 17T127 15"/>
+  <nib:adjustmentLayer id="print-tone" aria-label="印刷校色" nib:effects="#proof"/>
 </svg>

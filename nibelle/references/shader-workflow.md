@@ -23,7 +23,7 @@
 
 ## 可运行的画稿
 
-[样例场景](../assets/shader-study/scene.svg) 的 240 × 144 画布含两颗糖、一段缎带、干笔、网点纸与罐壁。底纸直接使用内置材质 `paper-dots@1`。糖面用 WGSL 函数 `sugar` 描述糖粉，`sugar-program` 将该函数声明为材质程序，材质实例 `powder` 为它设定强度和种子。玫瑰糖 `rose` 与薄荷糖 `mint` 都引用 `powder`。[糖面与缎带函数](../assets/shader-study/shaders/candies.wgsl) / [干笔与全图校色函数](../assets/shader-study/shaders/ink.wgsl)
+[样例场景](../assets/shader-study/scene.svg) 的 240 × 144 画布含两颗糖、一段缎带、干笔、网点纸与罐壁。底纸直接使用内置材质 `paper-dots@1`。糖面用 WGSL 函数 `sugar` 描述糖粉，`sugar-program` 将该函数声明为材质程序，材质实例 `powder` 为它设定强度和种子。玫瑰糖 `rose` 与薄荷糖 `mint` 都引用 `powder`。最后在干笔上方放置调整图层 `print-tone`，给全图加一层暖色。[糖面与缎带函数](../assets/shader-study/shaders/candies.wgsl) / [干笔与印刷校色函数](../assets/shader-study/shaders/ink.wgsl)
 
 改 `powder` 的强度会同时改变两颗糖。要判断糖粉是否适合玫瑰糖，只在渲染时旁路 `rose@material`，薄荷糖仍保留糖粉。改了共用实例，用 `inspect --draft 草稿目录 --uses powder --json` 列出使用处，在各部件的原尺寸裁片上复核。改了共用程序，先找出引用它的实例，再逐一核对它们的使用处。
 
@@ -35,9 +35,10 @@
 | 固定在纸上的纹样 | 用画布底部的普通矩形承载材质。自写材质可以用 `fill="transparent"` 并自行输出颜色与 Alpha。内置网点纸沿用底色 Alpha，应给可见纸色 | 旁路形状材质时显示原填色。`fill="none"` 会跳过填色及其材质 |
 | 只给一个物体调色或模糊 | 在形或组上写 `nib:effects="#效果栈"`，栈中各 `nib:apply` 按书写顺序处理本层内容 | 查看轮廓内外和后绘制的前景。该节点的蒙版限制整栈输出 |
 | 给这一层以下的内容调色 | 在同一父组需要处理的内容之后插入 `nib:adjustmentLayer`，随后再画需保留原色的前景 | 调整图层的蒙版内看效果，半透明处看过渡，蒙版外和前景各选一点作对照 |
+| 给全图统一调色或加颗粒 | 把调整图层作为画布的最后一个绘制项，例如 `<nib:adjustmentLayer id="print-tone" nib:effects="#proof"/>` | 旁路 `print-tone@effect:warm-use`，对照底纸和最上方的干笔是否都恢复原色 |
 | 同时需要另一幅景物或控制图 | 在滤镜程序声明具名输入，每次调用独立绑定到来源。玻璃可按波纹图的通道偏移，读另一组的景色 | 只旁路一片玻璃，再只更换该处的一张输入，检查另一片玻璃与来源层 |
 
-旧稿中的 `nib:paintLayer` 旁路材质时整层透明，根节点的 `nib:effects` 在全图合成后运行。旧罐壁 `wall` 的 `<nib:apply source="#behind" …/>` 读取同一父组紧邻下方的来源，按罐壁覆盖量替换，后续滤镜再处理该步输出。隐藏旧来源会影响取样，旁路旧后景调用会跳过罐壁。修订旧稿时保留这些开关语义。新稿用普通形状承载纸纹，给跟随层序的校色设置调整图层，需要独立读图时按名绑定。同一次调用中，旧 `source` 与具名绑定互斥。
+样稿中，旁路 `nib:paintLayer` 的材质时整层透明。罐壁 `wall` 的 `<nib:apply source="#behind" …/>` 读取同一父组紧邻下方的来源，按罐壁覆盖量替换，后续滤镜再处理该步输出。隐藏来源会影响取样，旁路后景调用会跳过罐壁。修订旧稿时保留这些开关语义。新稿用普通形状承载纸纹，需要独立读图时按名绑定。同一次调用中，旧 `source` 与具名绑定互斥。
 
 ### 自写函数
 
@@ -125,11 +126,15 @@ Invoke-Nib inspect --draft $draft --uses powder --json
 Invoke-Nib swatch --draft $draft --at 'stroke@texture' --out (Join-Path $review 'pen.png')
 Invoke-Nib render --draft $draft --region 14 23 72 83 --out (Join-Path $review 'on.png')
 Invoke-Nib render --draft $draft --region 14 23 72 83 --bypass 'rose@material' --out (Join-Path $review 'off.png')
-Invoke-Nib render --draft $draft --at 'ribbon@material' --debug guide --out (Join-Path $review 'guide.png')
-Invoke-Nib render --draft $draft --at 'rose@material' --debug delta --out (Join-Path $review 'delta.png')
+Invoke-Nib render --draft $draft --hide-layer print-tone --at 'ribbon@material' --debug guide --out (Join-Path $review 'guide.png')
+Invoke-Nib render --draft $draft --hide-layer print-tone --at 'rose@material' --debug delta --out (Join-Path $review 'delta.png')
 ```
 
-按次序看各张 PNG。`on.png` 和 `off.png` 是同一处糖面的完整效果与旁路裁片。临摹时，将两张图分别与同位置的干净原图对照，据此决定保留、调整或去掉糖粉。调试可选 `before`、`after`、`alpha`、`guide`、`delta`。前两项独显该对象并旁路祖先效果与该绑定之后的处理。Alpha 显示覆盖度，引导图用红绿表示切线方向、蓝色表示接近引导，差异图把该绑定对最终合成的像素改变量放大四倍。
+按次序看各张 PNG。`on.png` 和 `off.png` 保留全图校色，只切换同一处糖粉。临摹时，将两张图分别与同位置的干净原图对照，据此决定保留、调整或去掉糖粉。
+
+独显对象时仍会保留上方的调整图层。检查局部材质时，用 `--hide-layer` 临时隐藏会改变调试颜色的调整层。上例隐藏了印刷校色层 `print-tone`。`guide` 用红、绿通道表示切线方向，蓝色越亮表示越靠近引导线。`delta` 将当前合成中该绑定造成的像素差异放大四倍。要看校色后的差异，去掉 `--hide-layer print-tone`。
+
+`before` 和 `after` 分别查看目标绑定执行前后的结果，都会旁路祖先效果和同一对象上的后续处理。查看覆盖度用 `alpha`。
 
 要试具名输入，在同一会话中改选与糖果样稿同目录的海港双窗。先看启动器的能力报告，`format` 应为 2，`supportedAbis` 含 2，`maxFilterInputs` 为 4。再查看每次调用的来源，分别渲染完整效果和单次旁路，保留可选输入的默认状态。
 

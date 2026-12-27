@@ -199,7 +199,6 @@ class LayerTree{
   reveal(item,{focus=true}={}){
     if(this.query||!this.rows.has(item)){
       this.searchFolds.clear();this.query="";this.input.value="";
-      // The root's fold controls its shaders; top-level layers are always in the tree.
       for(const p of PanelModel.ancestors(item))if(p.parent)p.open=true;
       this.doc.stack.selected=item;
       this.render();
@@ -217,11 +216,7 @@ class LayerTree{
     this.cancelInteraction();this.rows.clear();
     const keep=this.query?this.matchSet():null;
     this.keep=keep;
-    const items=[];
-    const root=this.doc.stack.root;
-    if(root.node.bindings?.length&&!keep)items.push(this.rootRow(root));
-    items.push(...this.list(root,0));
-    this.tree.replaceChildren(...items);
+    this.tree.replaceChildren(...this.list(this.doc.stack.root,0));
     this.found.textContent=keep?(keep.hits?keep.hits+" 项":"无结果"):"";
     this.update();if(this.shown)this.updateContext();
     const shader=binding&&this.tree.querySelector('[data-binding="'+CSS.escape(binding)+'"]');
@@ -251,20 +246,8 @@ class LayerTree{
   }
   children(item,depth,uses){
     const rows=uses.map(d=>this.shaderRow(d,depth));
-    // The canvas row owns its filters; top-level layers stay in the main tree.
-    if(item.parent)rows.push(...this.list(item,depth));
+    rows.push(...this.list(item,depth));
     return rows.length?UI.el("ul.lpA-ul",{role:"group"},...rows):null;
-  }
-  // Filters on the root run after every layer is composited.
-  rootRow(root){
-    const uses=PanelModel.bindings(this.doc,root),open=this.isOpen(root);
-    const row=UI.el("div.lpA-row.lpA-root.lp-treeitem",{role:"treeitem",tabIndex:-1,dataset:{key:root.key},"aria-level":1,"aria-expanded":String(open),style:"--d:0"},
-      UI.el("span.lpA-eye.lpA-eye-none"),this.foldButton("整幅画面",open),
-      UI.el("span.lpA-pics",null,UI.el("span.lp-pic.lp-pic-canvas",null,UI.icon("canvas"))),
-      UI.el("span.lpA-body",null,UI.el("span.lpA-name",null,UI.el("span.lpA-label",null,"整幅画面")),this.meta(root,uses)));
-    if(root.node.a.id)row.dataset.layerId=root.node.a.id;
-    this.rows.set(root,row);
-    return UI.el("li.lpA-li.lpA-rootli",{role:"none",style:"--d:0"},row,open?this.children(root,1,uses):null);
   }
   foldButton(name,open){
     return UI.el("button.lpA-fold",{type:"button",dataset:{act:"fold",action:"fold"},"aria-expanded":String(open),"aria-label":(open?"折叠 ":"展开 ")+name},UI.icon("chevron"));
@@ -333,11 +316,6 @@ class LayerTree{
   act(act,item,e,control){
     if(act==="moremasks"){this.allMasks.add(item);this.render();return true;}
     const s=this.doc.stack;
-    // The canvas row only selects the whole drawing; it cannot be hidden, isolated or moved.
-    if(!item.parent){
-      if(act==="select"){this.select(null);return true;}
-      if(act==="eye"||act==="grip")return true;
-    }
     switch(act){
       case "eye":this.app.commit(e.altKey?s.isolate(item):s.toggleEye(item));return true;
       case "fold":this.setOpen(item,!this.isOpen(item));this.render();this.restoreFocus(item.key,control.dataset.act);return true;
@@ -365,7 +343,7 @@ class LayerTree{
     const s=this.doc.stack,sel=s.selected;
     // Darken the guide of the group that holds the selected layer.
     for(const li of this.tree.querySelectorAll(".has-guide"))li.classList.remove("has-guide");
-    if(sel?.parent?.parent)this.rows.get(sel.parent)?.parentElement?.classList.add("has-guide");
+    if(sel)this.rows.get(sel.parent)?.parentElement?.classList.add("has-guide");
     this.soloBar.hidden=!s.solo;
     if(s.solo)this.soloBar.replaceChildren(UI.icon("target"),UI.el("span",null,"独显"),UI.el("b",null,PanelModel.name(s.solo)),
       UI.el("button.lp-linkbtn",{type:"button",dataset:{act:"unsolo"}},"退出"));
@@ -377,7 +355,7 @@ class LayerTree{
     let lo=0,hi=rows.length-1;
     while(lo<hi){const mid=(lo+hi)>>1;if(rows[mid].getBoundingClientRect().bottom<=top+2)lo=mid+1;else hi=mid;}
     const item=this.itemOf(rows[lo]);
-    const chain=item?PanelModel.ancestors(item).filter(a=>a.parent&&this.rows.get(a)?.getBoundingClientRect().top<top-2):[];
+    const chain=item?PanelModel.ancestors(item).filter(a=>this.rows.get(a)?.getBoundingClientRect().top<top-2):[];
     if(!chain.length){this.context.hidden=true;return;}
     const key=chain.map(a=>a.key).join(",");
     if(this.context.dataset.chain!==key){
@@ -429,7 +407,6 @@ class LayerTree{
     row.setAttribute("aria-selected",String(item===s.selected));
   }
   updateEye(button,item){
-    if(!button)return;
     const want=String(item.visible)+(item.visible!==item.originalVisible);
     if(button.dataset.state===want)return;
     button.dataset.state=want;button.replaceChildren(this.eyeIcon(item));
@@ -448,9 +425,9 @@ class LayerTree{
   onPointerDown(e){
     if(e.target.closest('[data-act="mask"]'))return;
     const grip=e.target.closest('[data-act="grip"]');
-    const row=e.target.closest("[data-key]");
-    if(!row||this.doc.stack.solo||!this.itemOf(row)?.parent)return;
-    const body=!grip&&e.pointerType==="mouse"&&!e.target.closest("button,input")&&row.matches(".lp-treeitem");
+    const row=e.target.closest(".lp-treeitem");
+    if(!row||this.doc.stack.solo)return;
+    const body=!grip&&e.pointerType==="mouse"&&!e.target.closest("button,input");
     if(grip||body)this.reorder.start(e,grip||row,this.itemOf(row));
   }
   visibleRows(){return [...this.tree.querySelectorAll(".lp-treeitem")];}
@@ -465,7 +442,7 @@ class LayerTree{
     if(e.target!==row&&!(e.altKey&&e.key.startsWith("Arrow")))return;
     const rows=this.visibleRows(),i=rows.indexOf(row),s=this.doc.stack;
     if(e.altKey&&(e.key==="ArrowUp"||e.key==="ArrowDown")){
-      e.preventDefault();if(!item.parent)return;
+      e.preventDefault();
       const sib=item.parent.children,up=e.key==="ArrowUp";
       const edit=s.move(item,sib[sib.indexOf(item)+(up?1:-1)],up);
       if(edit){this.app.commit(edit);this.focusRow(this.rows.get(item));}
@@ -484,7 +461,7 @@ class LayerTree{
       case "ArrowLeft":
         e.preventDefault();
         if(this.canFold(item)&&this.isOpen(item)){this.setOpen(item,false);this.render();this.restoreFocus(item.key);}
-        else if(item.parent?.parent)this.focusRow(this.rows.get(item.parent));
+        else this.focusRow(this.rows.get(item.parent));
         break;
       case " ":e.preventDefault();this.act("eye",item,e,row);this.restoreFocus(item.key);break;
       case "Enter":e.preventDefault();this.act("select",item,e,row);break;

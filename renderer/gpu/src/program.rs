@@ -806,6 +806,9 @@ impl Library {
         }
         let mut used_stacks = HashSet::new();
         for (index, node) in scene.nodes.iter().enumerate() {
+            let Some(parent) = node.parent else {
+                continue;
+            };
             if node.in_defs
                 && !std::iter::successors(node.parent, |&i| scene.nodes[i].parent)
                     .any(|i| scene.nodes[i].tag == "mask")
@@ -901,7 +904,7 @@ impl Library {
                     if j >= index || scene.nodes[j].parent != node.parent {
                         return Err(format!("{owner} 后景应为同级的已绘制节点"));
                     }
-                    let siblings = &scene.nodes[node.parent.ok_or("根不能引用后景")?].painted;
+                    let siblings = &scene.nodes[parent].painted;
                     if !siblings.windows(2).any(|p| p == [j, index]) {
                         return Err(format!(
                             "{owner} 应紧跟作为来源的下层组 {who}，其余下层内容可合并进该组"
