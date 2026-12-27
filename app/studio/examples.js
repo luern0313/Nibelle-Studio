@@ -57,6 +57,17 @@ const StudioExamples = (() => {
     loadScript(filename, resolve, reason => reject(Error(reason))));
   const drawingFile = (entry, script) => new File([decode(script.nibl)], entry.title + ".nibl");
 
+  function updateFor({name, example}) {
+    // Older workspaces stored true for built-in drawings (version 1).
+    const entry = example && find(name);
+    if (!entry?.version || Number(example) >= entry.version) return null;
+    return () => readScript(pathFor(entry, ".js")).then(script => ({
+      // As with references, check the tab before decoding the payload.
+      get file() { return drawingFile(entry, script); },
+      example:entry.version
+    }));
+  }
+
   function referenceFor({name, example}) {
     const entry = find(name);
     if (!entry?.reference || entry.version !== example) return null;
@@ -97,5 +108,5 @@ const StudioExamples = (() => {
     pending = {button, detach};
   }
 
-  return {mount, cancelPending, referenceFor};
+  return {mount, cancelPending, updateFor, referenceFor};
 })();

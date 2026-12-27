@@ -39,7 +39,7 @@ const StudioWorkspace=(()=>{
     const tabs=records.filter(record=>record.id).sort((a,b)=>a.openedAt-b.openedAt||a.id.localeCompare(b.id));
     return {tabs,activeId:records.find(record=>!record.id)?.activeId};
   }
-  function save({tabs=[],removeId,activeId}){
+  function save({tabs=[],removeId,activeId,exampleUpdate}){
     return transact("readwrite",store=>{
       for(const tab of tabs){
         const key=[page,tab.id];
@@ -48,6 +48,13 @@ const StudioWorkspace=(()=>{
           if(error.name!=="DataCloneError"||!tab.handle)throw error;
           store.put({...tab,handle:null},key);
         }
+      }
+      if(exampleUpdate){
+        // An update owns only the drawing. Keep the stored reference, even if another page changed it.
+        const {id,source,bytes,example}=exampleUpdate,key=[page,id],read=store.get(key);
+        read.onsuccess=()=>{
+          if(read.result)store.put({...read.result,source,bytes,example},key);
+        };
       }
       if(removeId!==undefined)store.delete([page,removeId]);
       if(activeId!==undefined)store.put({activeId},[page,""]);

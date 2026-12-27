@@ -52,9 +52,10 @@ class StudioDocuments {
     this.active=tab;
     this.mount(tab);
   }
-  async replace(tab,{scene,record,probe}){
+  async replace(tab,{scene,record,probe},canApply){
     if(this.active===tab&&this.activeHold)await this.activeHold;
-    if(!this.has(tab)){
+    // The user may have started working while the new overview was rendering.
+    if(!this.has(tab)||!canApply(tab)){
       this.releaseProbe(probe);
       StudioGpu.release(scene);
       return false;

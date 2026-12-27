@@ -336,7 +336,11 @@
     comparison.open();
     if(tab){
       sidebar.open(tab.scene,tab.bytes,tab.panelState);
-      if(tab.example&&!tab.reference&&!tab.referenceLoading)comparison.attachReference(tab,StudioExamples.referenceFor(tab));
+      if(tab.example){
+        const update=StudioExamples.updateFor(tab);
+        if(update)replaceDrawing(tab,update,canUpdateExample);
+        else if(!tab.reference&&!tab.referenceLoading)comparison.attachReference(tab,StudioExamples.referenceFor(tab));
+      }
       if(tab.probe){
         const oldView=$("view"),fresh=oldView.cloneNode(false);
         fresh.style.transform="";fresh.dataset.quality="preview";oldView.replaceWith(fresh);
@@ -439,19 +443,29 @@
       else if(e.name!=="AbortError")message("打开失败，"+StudioGpu.message(e));
     }
   }
-  async function replaceDrawing(tab,read){
-    if(!documents.has(tab)||tab.reloading)return;
+  function canUpdateExample(tab){
+    const layers=LayerStack.forScene(tab.scene);
+    if(layers.modified||layers.selected)return false;
+    if(tab!==documents.active)return !tab.panelState.find;
+    return !(exportDialog.open||playback.active||comparison.covered||sidebar.save().find);
+  }
+  async function replaceDrawing(tab,read,canApply=()=>true){
+    const wanted=()=>documents.has(tab)&&canApply(tab);
+    if(tab.reloading||!wanted())return;
     const previousToast=toastVersion;
     tab.reloading=true;
     updateReloadButton();
     try{
-      const {file,handle}=await read();
-      if(!documents.has(tab))return;
+      const loaded=await read();
+      if(!wanted())return;
+      const {file,handle,example}=loaded;
       if(file.name!==tab.name)throw Error("请选择当前画稿 "+tab.name);
       const drawing=await documents.read(file,handle);
-      if(!await documents.replace(tab,drawing))return;
+      if(example)drawing.record.example=example;
+      if(!await documents.replace(tab,drawing,canApply))return;
       tabStrip.setTitle(tab.id,tab.scene.title||tab.name);
-      if(!tab.example)saveWorkspace({tabs:[tabRecord(tab)]});
+      if(example)saveWorkspace({exampleUpdate:tab});
+      else if(!tab.example)saveWorkspace({tabs:[tabRecord(tab)]});
       if(documents.active===tab&&toastVersion===previousToast)message("已重新加载 "+tab.name);
     }catch(e){
       if(e.name!=="AbortError"&&documents.active===tab)message("重新加载失败，"+StudioGpu.message(e));
@@ -464,7 +478,8 @@
     const tab=documents.active;
     if(!ready()||tab.reloading)return;
     if(tab.example){
-      replaceDrawing(tab,()=>({file:new File([tab.source],tab.name),handle:null}));
+      const cached=()=>({file:new File([tab.source],tab.name),handle:null});
+      replaceDrawing(tab,StudioExamples.updateFor(tab)??cached);
       return;
     }
     if(!tab.handle&&typeof window.showOpenFilePicker!=="function"){
