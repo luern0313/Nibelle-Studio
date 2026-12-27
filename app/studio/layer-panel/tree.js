@@ -92,12 +92,12 @@ class LayerTree{
     tree.addEventListener("pointerdown",e=>this.onPointerDown(e));
     tree.addEventListener("contextmenu",e=>this.openMenu(e));
     this.menu.addEventListener("focusout",e=>{if(!this.menu.contains(e.relatedTarget))this.closeMenu();});
-    this.menuId=this.menu.querySelector("#layerMenuId");
-    this.copyId=this.menu.querySelector("button");
-    this.copyId.onclick=()=>{
-      const id=this.copyId.value;
+    this.menuReference=this.menu.querySelector("#layerMenuId");
+    this.copyReference=this.menu.querySelector("button");
+    this.copyReference.onclick=()=>{
+      const value=this.copyReference.value;
       this.closeMenu(true);
-      this.app.copyLayerId(id);
+      this.app.copyLayerReference(value);
     };
     this.reorder=new UI.Reorder(scroll,{
       rowOf:item=>this.rows.get(item),itemOf:row=>this.itemOf(row),
@@ -108,26 +108,25 @@ class LayerTree{
   itemOf(row){return row&&this.doc?.stack.items.get(row.dataset.key)}
   openMenu(e){
     if(e.defaultPrevented||e.pointerType==="touch"||this.stopMask||this.reorder.drag)return;
-    // Shader rows share the owner's key. Only a layer row owns a copyable ID.
+    // Shader rows share the owner's key. Only layer rows have their own reference.
     const row=e.target.closest(".layer-row");
     if(!row||e.target.closest(".lpA-moremask"))return;
     e.preventDefault();
     this.closeMenu();
     UI.hideCard();
-    const item=this.itemOf(row),id=item.node.a.id,menu=this.menu;
+    const ref=PanelModel.layerReference(this.itemOf(row)),menu=this.menu;
     this.menuRow=row;
     row.classList.add("is-menu-target");
-    this.menuId.textContent=id||"未设置 ID";
-    this.copyId.querySelector("span").textContent=PanelModel.isGroup(item)?"复制图层组 ID":"复制图层 ID";
-    this.copyId.disabled=!id;
-    this.copyId.value=id||"";
+    this.menuReference.textContent=ref.value;
+    this.copyReference.querySelector("span").textContent="复制"+ref.label;
+    this.copyReference.value=ref.value;
     menu.hidden=false;
-    menu.title=this.menuId.scrollWidth>this.menuId.clientWidth?this.menuId.textContent:"";
+    menu.title=this.menuReference.scrollWidth>this.menuReference.clientWidth?ref.value:"";
     const {left,right,top,bottom}=UI.popupBounds(),w=menu.offsetWidth,h=menu.offsetHeight;
     const {clientX:x,clientY:y}=e;
     menu.style.left=Math.max(left,x+w>right?x-w:x)+"px";
     menu.style.top=Math.max(top,y+h>bottom?y-h:y)+"px";
-    (id?this.copyId:menu).focus({preventScroll:true});
+    this.copyReference.focus({preventScroll:true});
   }
   closeMenu(restoreFocus=false){
     const row=this.menuRow;

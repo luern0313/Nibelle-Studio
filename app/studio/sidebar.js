@@ -1,11 +1,11 @@
 "use strict";
 
 // All three pages read the same document and publish edits through one path.
-function createStudioSidebar($,{overview,changed,showMask,selectionChanged,selecting,interaction,copyLayerId}){
+function createStudioSidebar($,{overview,changed,showMask,selectionChanged,selecting,interaction,copyLayerReference}){
   const aside=$("aside"),splitter=$("sidebarResize");
   const compact=matchMedia("(max-width:760px)"),models=new WeakMap();
   let sidebarDrag=null;
-  const layers=new LayerPanel({commit,showMask,selectionChanged,copyLayerId});
+  const layers=new LayerPanel({commit,showMask,selectionChanged,copyLayerReference});
   const brushes=new BrushPanel($("brushPanel"),{
     commit,reveal:item=>{showPanel("layers");layers.reveal(item);}
   });

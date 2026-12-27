@@ -39,9 +39,9 @@ class StudioShaderResources {
 }
 
 class LayerPanel extends LayerTree {
-  constructor({commit,showMask,selectionChanged,copyLayerId}){
+  constructor({commit,showMask,selectionChanged,copyLayerReference}){
     super(document.getElementById("layerPanel"),document.getElementById("layerMenu"),{
-      commit,showMask,hideMask:()=>showMask(null),selectionChanged,copyLayerId
+      commit,showMask,hideMask:()=>showMask(null),selectionChanged,copyLayerReference
     });
     this.cache=new WeakMap();
     this.tree.id="layerTree";this.scroll.id="layerScroll";

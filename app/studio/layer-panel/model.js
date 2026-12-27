@@ -70,6 +70,12 @@ const PanelModel=(()=>{
     };
   }
   function isGroup(item){return item.children.length>0||item.node.type==="g";}
+  function layerReference(item){
+    const kind=item&&isGroup(item)?"图层组":"图层";
+    // The source address matches inspect even after reordering layers in Studio.
+    if(item&&!item.node.a.id)return {label:kind+"地址",value:item.address};
+    return {label:kind+" ID",value:item?.node.a.id||""};
+  }
   function brushLabel(doc,item){
     const id=item.node.brushName;
     if(!id||item.children.length)return null;
@@ -78,5 +84,5 @@ const PanelModel=(()=>{
   function name(item){return UI.text(item.name);}
   function ancestors(item){const out=[];for(let p=item.parent;p;p=p.parent)out.unshift(p);return out;}
   function matches(item,query){return name(item).toLowerCase().includes(query.toLowerCase())||(item.node.a.id||"").toLowerCase().includes(query.toLowerCase());}
-  return {open,shaderList,shaderName,describeInstance,describe,bindings,layerBindings,isGroup,brushLabel,name,ancestors,matches};
+  return {open,shaderList,shaderName,describeInstance,describe,bindings,layerBindings,isGroup,layerReference,brushLabel,name,ancestors,matches};
 })();

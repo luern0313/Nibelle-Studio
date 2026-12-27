@@ -113,7 +113,7 @@
     requestProbe:tab=>{if(!tab.probeJob&&!pendingComposition&&!preview.invalidated)updateProbe(tab);}
   });
   const sidebar=createStudioSidebar($,{
-    overview,changed:layersChanged,showMask:comparison.showMask,interaction:syncInteraction,copyLayerId,
+    overview,changed:layersChanged,showMask:comparison.showMask,interaction:syncInteraction,copyLayerReference,
     selectionChanged:()=>canvasTools.render(),selecting:()=>canvasTools.selecting
   });
   function layersChanged(edit){
@@ -718,11 +718,11 @@
   function clipboardError(error){
     return error.name==="NotAllowedError"?"浏览器未允许写入剪贴板，请检查权限后重试。":"复制失败，"+StudioGpu.message(error);
   }
-  async function copyLayerId(id){
+  async function copyLayerReference(value){
     if(!navigator.clipboard?.writeText){message("当前浏览器环境不支持复制文本。");return;}
     try{
-      await navigator.clipboard.writeText(id);
-      message("已复制 ID："+id);
+      await navigator.clipboard.writeText(value);
+      message("已复制："+value);
     }catch(error){message(clipboardError(error));}
   }
   async function copyPng(png){
