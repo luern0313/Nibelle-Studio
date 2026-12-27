@@ -90,7 +90,11 @@ class LayerTree{
     tree.addEventListener("dblclick",e=>this.onDoubleClick(e));
     tree.addEventListener("keydown",e=>this.onKey(e));
     tree.addEventListener("pointerdown",e=>this.onPointerDown(e));
-    tree.addEventListener("contextmenu",e=>this.openMenu(e));
+    scroll.addEventListener("contextmenu",e=>{
+      // Row gaps belong to the tree wrappers, trailing space to the scroller.
+      if(e.target===scroll||e.target===tree||e.target.matches(".lpA-li,.lpA-ul"))e.preventDefault();
+      else this.openMenu(e);
+    });
     this.menu.addEventListener("focusout",e=>{if(!this.menu.contains(e.relatedTarget))this.closeMenu();});
     this.menuReference=this.menu.querySelector("#layerMenuId");
     this.copyReference=this.menu.querySelector("button");

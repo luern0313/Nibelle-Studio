@@ -6,6 +6,12 @@ function createStudioSidebar($,{overview,changed,showMask,selectionChanged,selec
   const compact=matchMedia("(max-width:760px)"),models=new WeakMap();
   let sidebarDrag=null;
   const layers=new LayerPanel({commit,showMask,selectionChanged,copyLayerReference});
+  // With no drawing, the inert layer panel routes clicks to the sidebar.
+  aside.addEventListener("contextmenu",e=>{
+    if(e.target!==aside||layers.doc)return;
+    const {left,right,top,bottom}=layers.scroll.getBoundingClientRect();
+    if(e.clientX>=left&&e.clientX<right&&e.clientY>=top&&e.clientY<bottom)e.preventDefault();
+  });
   const brushes=new BrushPanel($("brushPanel"),{
     commit,reveal:item=>{showPanel("layers");layers.reveal(item);}
   });
