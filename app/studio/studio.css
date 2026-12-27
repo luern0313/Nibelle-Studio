@@ -43,9 +43,10 @@ dialog{width:min(350px,90vw);border:1px solid var(--edge);border-radius:14px;pad
 .export-comparison label{display:flex;align-items:center;gap:8px;width:fit-content;color:var(--ink);font-size:14px;font-weight:500}
 .export-comparison input{width:15px;height:15px;margin:0;accent-color:var(--accent)}
 .export-comparison :is(label:has(:enabled),input:enabled){cursor:pointer}
-.export-comparison label:has(:disabled){color:var(--sub)}
-.export-comparison.needs-reference{cursor:help}
-.export-comparison.needs-reference:hover .help-tip{display:block}
+.export-comparison label:has(:disabled){opacity:.45}
+.export-comparison.needs-reference label:hover~.help-tip{display:block}
+.export-comparison:has(input:disabled) .help-button{background:transparent;cursor:default}
+.export-comparison:has(input:disabled) .help-button::after{content:none}
 .help-button.icon{width:22px;height:22px;padding:0;color:var(--sub);border-radius:50%;cursor:help}
 .help-button .glyph{width:16px;height:16px}
 .help-tip{display:none;position:absolute;bottom:calc(100% + 6px);z-index:6;pointer-events:none;
