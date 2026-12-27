@@ -22,10 +22,11 @@
 #selectionId{display:flex;align-items:baseline;min-width:0;gap:5px;color:var(--sub)}
 #selectionId bdi{overflow:hidden;text-overflow:ellipsis;color:var(--ink);font:12px/18px var(--mono)}
 @container (max-width:430px){
-  #copySelectionId span{display:none}
-  #copySelectionId{padding:0 7px}
+  #toolOptions button span{display:none}
+  #toolOptions button{padding:0 7px}
 }
 #stage[data-tool=select]:not(.dragging){cursor:default}
+#stage[data-tool=feedback]:not(.dragging){cursor:crosshair}
 #selectionOverlay{
   position:absolute;inset:0;width:100%;height:100%;z-index:1;overflow:hidden;
   pointer-events:none;--so-blue:#1f6fe5;

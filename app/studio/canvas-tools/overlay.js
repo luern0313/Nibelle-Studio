@@ -128,13 +128,19 @@ const CanvasOverlay=(()=>{
       this.view=element(svg,"g");
       this.hoverLayer=element(this.view,"g");
       this.selectionLayer=element(this.view,"g");
+      // The feedback box is already projected into stage pixels.
+      this.feedback=element(svg,"g",{class:"so-feedback",hidden:""});
+      element(this.feedback,"rect",{width:1,height:1,class:"so-halo"});
+      element(this.feedback,"rect",{width:1,height:1,class:"so-line"});
       this.scene=null;
       this.selected=null;
       this.hover=null;
     }
-    render(scene,selected,hover,camera,revision){
+    render(scene,selected,hover,camera,revision,box){
       const changed=scene!==this.scene;
-      this.svg.toggleAttribute("hidden",!scene);
+      this.svg.toggleAttribute("hidden",!scene&&!box);
+      this.feedback.toggleAttribute("hidden",!box);
+      if(box)this.feedback.setAttribute("transform",`translate(${box.x} ${box.y}) scale(${box.width} ${box.height})`);
       if(!scene){selected=null;hover=null;}
       if(hover===selected)hover=null;
       const zoomChanged=scene&&this.zoom!==camera.zoom;

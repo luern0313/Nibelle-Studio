@@ -79,7 +79,10 @@ function createStudioComparison($,documents,{ready,queue,clearHover,renderError,
     // Reserve the revision before loading an example so a manual choice always wins.
     const ticket=++tab.referenceRevision;
     tab.referenceLoading=true;
-    if(documents.active===tab)syncControls();
+    if(documents.active===tab){
+      syncControls();
+      referenceChanged();
+    }
     let url,image;
     try{
       const loaded=await reference;
@@ -159,4 +162,44 @@ function createStudioComparison($,documents,{ready,queue,clearHover,renderError,
     attachReference,
     get masking(){return Boolean(maskView);},
     get covered(){return Boolean(maskView)||heldReference!==null;}};
+}
+
+// Full exports fit the whole reference. Feedback uses an already aligned
+// source rectangle, with exactly the same destination as the drawing.
+async function studioSheetPng(drawing,reference,layout,signal,annotate){
+  signal.throwIfAborted();
+  const {width,height,top,left,right,font,crop,w=drawing.width,h=drawing.height}=layout;
+  const canvas=createRenderCanvas(width,height);
+  try{
+    const ctx=canvas.getContext("2d");
+    ctx.fillStyle="#fff";
+    ctx.fillRect(0,0,width,height);
+    ctx.fillStyle="#242824";
+    ctx.font='600 '+font+'px "Microsoft YaHei","PingFang SC",sans-serif';
+    ctx.textAlign="center";ctx.textBaseline="middle";
+    ctx.imageSmoothingQuality="high";
+    function column(x,title){
+      ctx.fillText(title,x+w/2,top/2);
+      ctx.clearRect(x,top,w,h);
+    }
+    if(reference){
+      column(left,"原图");
+      if(crop){
+        ctx.drawImage(reference,crop.x,crop.y,crop.width,crop.height,left,top,w,h);
+      }else{
+        const scale=Math.min(w/reference.naturalWidth,h/reference.naturalHeight);
+        const rw=reference.naturalWidth*scale,rh=reference.naturalHeight*scale;
+        ctx.drawImage(reference,left+(w-rw)/2,top+(h-rh)/2,rw,rh);
+      }
+    }
+    column(right,crop?"画稿":"临摹图");
+    ctx.drawImage(drawing,right,top,w,h);
+    annotate?.(ctx);
+    const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));
+    signal.throwIfAborted();
+    if(!blob)throw Error(crop?"无法生成反馈截图。":"无法生成对比图，请降低导出倍率后重试。");
+    return blob;
+  }finally{
+    canvas.width=canvas.height=1;
+  }
 }

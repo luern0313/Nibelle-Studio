@@ -146,10 +146,25 @@ function createSelectionOptions($,copyLayerReference){
   return {element:$("selectOptions"),sync};
 }
 
-function createCanvasToolOptions($,copyLayerReference){
-  const views={select:createSelectionOptions($,copyLayerReference)};
+function createFeedbackOptions($,{copy,status}){
+  const button=$("copyFeedback");
+  button.onclick=()=>copy();
+  function sync(scene,region){
+    const {disabled,title}=status();
+    if(!region&&document.activeElement===button)$("stage").focus({preventScroll:true});
+    button.disabled=disabled||!region;
+    button.title=title;
+  }
+  return {element:$("feedbackOptions"),sync};
+}
+
+function createCanvasToolOptions($,copyLayerReference,feedback){
+  const views={
+    select:createSelectionOptions($,copyLayerReference),
+    feedback:createFeedbackOptions($,feedback)
+  };
   let active;
-  function sync(mode,scene){
+  function sync(mode,scene,region){
     const next=views[mode];
     if(active!==next){
       if(active){
@@ -159,13 +174,12 @@ function createCanvasToolOptions($,copyLayerReference){
       if(next)next.element.hidden=false;
       active=next;
     }
-    active?.sync(scene);
+    active?.sync(scene,region);
   }
   return {get height(){return active?.element.offsetHeight??0;},sync};
 }
 
-// Pointer positions and the click threshold are in CSS pixels. Only picking crosses
-// into document coordinates; panning and the SVG overlay share the Studio camera.
+// Gestures use CSS pixels. A confirmed feedback region stays in 1x artwork pixels.
 class CanvasTools {
   constructor(stage,toolbar,overlay,{options,select,pan,zoom,zoomRange,pinchBy,interaction,ready,available,report}){
     this.stage=stage;
@@ -189,6 +203,8 @@ class CanvasTools {
     this.pinch=null;
     this.touchPair=null;
     this.pendingPick=false;
+    this.feedbackDrag=null;
+    this.feedbackBox=null;
     this.pointer=null;
     this.hover=null;
     this.hoverFrame=0;
@@ -230,22 +246,36 @@ class CanvasTools {
   }
 
   get selecting(){return this.mode==="select"&&!!this.tab&&this.available();}
-  get dragging(){return this.pointers.size>0&&!this.pendingPick;}
+  get dragging(){return this.pointers.size>0&&!this.pendingPick&&!this.feedbackDrag;}
+  get hasFeedback(){return !!(this.feedbackBox||this.feedbackDrag);}
+  get feedbackRegion(){
+    return this.feedbackBox&&!this.pointers.size&&this.available()?this.feedbackBox.region:null;
+  }
 
   open(tab){
+    // GPU recovery remounts the same scene. Reload replaces it on the same tab.
+    if(this.feedbackBox?.scene!==tab?.scene)this.feedbackBox=null;
     this.cancel();
     this.cancelPreparation();
     this.tab=tab;
+    this.labelStage();
     this.revision=0;
     this.prepareDashes();
   }
+  labelStage(){
+    if(!this.tab){this.stage.removeAttribute("aria-description");return;}
+    const action=this.mode==="feedback"?"拖动框选":this.mode==="select"?"单击选择，拖动平移":"拖动平移";
+    this.stage.setAttribute("aria-description",action+"，滚轮缩放");
+  }
   setMode(mode){
     if(mode===this.mode||!this.ready())return;
+    this.feedbackBox=null;
     if(this.pointers.size)this.cancel();
     else this.clearHover();
     this.cancelPreparation();
     this.mode=mode;
     this.stage.dataset.tool=mode;
+    this.labelStage();
     for(const button of this.toolbar.querySelectorAll("button")){
       button.setAttribute("aria-pressed",String(button.dataset.tool===mode));
     }
@@ -256,12 +286,14 @@ class CanvasTools {
   // Only tool, document and selection changes affect controls. Camera and hover
   // updates go straight to the overlay.
   refresh(){
-    this.options.sync(this.tab&&this.ready()?this.mode:null,this.tab?.scene);
+    this.options.sync(this.tab&&this.ready()?this.mode:null,this.tab?.scene,this.feedbackRegion);
     this.render();
   }
   render(){
     const scene=this.selecting?this.tab.scene:null;
-    this.overlay.render(scene,scene?LayerStack.forScene(scene).selected:null,this.hover,this.tab?.camera,this.revision);
+    const region=this.feedbackDrag?.region??this.feedbackBox?.region;
+    const box=region&&this.available()?CanvasFeedback.project(this.tab.scene,this.tab.camera,region):null;
+    this.overlay.render(scene,scene?LayerStack.forScene(scene).selected:null,this.hover,this.tab?.camera,this.revision,box);
   }
   layersChanged(){
     this.revision++;
@@ -295,7 +327,7 @@ class CanvasTools {
   }
   targetAt(position,under,click=false){
     const {scene,camera}=this.tab;
-    const x=(position[0]-camera.panX)/camera.zoom,y=(position[1]-camera.panY)/camera.zoom;
+    const [x,y]=camera.documentPoint(position);
     return this.picker.at(scene,x,y,3/camera.zoom,under,click);
   }
   scheduleHover(){
@@ -318,14 +350,30 @@ class CanvasTools {
     if(this.hover){this.hover=null;this.render();}
   }
   clearSelection(){
-    if(this.selecting){
+    if(this.mode==="feedback"){
+      if(this.feedbackDrag){this.cancelFeedbackDrag();return;}
+      this.feedbackBox=null;
+      this.refresh();
+    }else if(this.selecting){
       this.picker.forgetClick();
       this.select(null);
       this.scheduleHover();
     }
   }
+  cancelFeedbackDrag(){
+    if(this.feedbackDrag)this.cancel();
+  }
+  isDrag(a,b){
+    return Math.hypot(a[0]-b[0],a[1]-b[1])>4;
+  }
+  feedbackAt(end){
+    const {start}=this.feedbackDrag;
+    if(!this.isDrag(start,end))return null;
+    return CanvasFeedback.region(this.tab.scene,this.tab.camera,start,end);
+  }
   down(event){
     if(!this.ready()||(event.button!==0&&event.button!==1))return;
+    if(this.mode==="feedback"&&!this.available())return;
     event.preventDefault();
     this.picker.forgetClick();
     this.forgetPointer();
@@ -333,7 +381,10 @@ class CanvasTools {
     this.stage.setPointerCapture(event.pointerId);
     const position=this.position(event);
     this.pointers.set(event.pointerId,position);
-    this.pendingPick=this.selecting&&event.button===0&&this.pointers.size===1;
+    const single=event.button===0&&this.pointers.size===1;
+    this.pendingPick=single&&this.selecting;
+    // A second contact takes over the existing pointers for a pinch.
+    this.feedbackDrag=single&&this.mode==="feedback"?{start:position,region:null}:null;
     this.syncDrag();
   }
   move(event){
@@ -347,8 +398,14 @@ class CanvasTools {
       return;
     }
     const position=this.position(event);
+    if(this.feedbackDrag){
+      this.pointers.set(event.pointerId,position);
+      this.feedbackDrag.region=this.feedbackAt(position);
+      this.render();
+      return;
+    }
     if(this.pendingPick){
-      if(Math.hypot(position[0]-old[0],position[1]-old[1])<=4)return;
+      if(!this.isDrag(position,old))return;
       this.pendingPick=false;
       this.syncDrag();
     }
@@ -368,13 +425,19 @@ class CanvasTools {
     if(!last)return;
     // A tap can cross the drag threshold on release.
     const released=this.pendingPick&&event.type==="pointerup"?this.position(event):null;
+    if(this.feedbackDrag){
+      if(event.type==="pointerup"&&event.button===0&&this.available()){
+        const region=this.feedbackAt(this.position(event));
+        if(region)this.feedbackBox={scene:this.tab.scene,region};
+      }
+      this.feedbackDrag=null;
+    }
     this.pointers.delete(event.pointerId);
     this.pendingPick=false;
     this.syncDrag();
     if(event.type==="pointerup"&&!this.pointers.size&&event.pointerType!=="touch")this.rememberPointer(event);
     if(released&&this.selecting){
-      const dx=released[0]-last[0],dy=released[1]-last[1];
-      if(Math.hypot(dx,dy)>4){this.pan(dx,dy);return;}
+      if(this.isDrag(released,last)){this.pan(released[0]-last[0],released[1]-last[1]);return;}
       const item=this.targetAt(released,event.altKey,true);
       if(item!==undefined)this.select(item);
       this.scheduleHover();
@@ -392,9 +455,11 @@ class CanvasTools {
     this.resetPinch();
     this.touchPair=null;
     this.stage.classList.toggle("dragging",this.dragging);
+    if(this.mode==="feedback")this.refresh();
     this.interaction();
   }
   cancel(){
+    this.feedbackDrag=null;
     this.picker.forgetClick();
     this.forgetPointer();
     for(const id of this.pointers.keys()){

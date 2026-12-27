@@ -51,6 +51,9 @@ class StudioCamera {
     this.fitMode=false;
     return true;
   }
+  documentPoint([x,y]){
+    return [(x-this.panX)/this.zoom,(y-this.panY)/this.zoom];
+  }
   physical(w,h,k){
     return {w:Math.max(1,Math.round(w*k)),h:Math.max(1,Math.round(h*k)),s:this.zoom*k,x:this.panX*k,y:this.panY*k};
   }
