@@ -17,13 +17,15 @@
   background:var(--paper);border-bottom:1px solid var(--edge);box-shadow:0 2px 4px #24282408;
   font-size:12px;white-space:nowrap;
 }
-#toolOptions button{flex:none;height:28px;gap:6px;padding:0 9px;border-radius:6px}
-#toolOptions .glyph{width:15px;height:15px}
+.tool-copy{flex:none;height:28px;gap:6px;padding:0 9px;border-radius:6px}
+.tool-copy .glyph{width:15px;height:15px}
+#feedbackComparisonSlot{position:relative;flex:1;min-width:0}
+#feedbackComparisonHint{top:calc(100% + 8px);bottom:auto;left:0;width:max-content;max-width:100%;white-space:normal}
 #selectionId{display:flex;align-items:baseline;min-width:0;gap:5px;color:var(--sub)}
 #selectionId bdi{overflow:hidden;text-overflow:ellipsis;color:var(--ink);font:12px/18px var(--mono)}
 @container (max-width:430px){
-  #toolOptions button span{display:none}
-  #toolOptions button{padding:0 7px}
+  .tool-copy span{display:none}
+  .tool-copy{padding:0 7px}
 }
 #stage[data-tool=select]:not(.dragging){cursor:default}
 #stage[data-tool=feedback]:not(.dragging){cursor:crosshair}

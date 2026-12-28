@@ -1,5 +1,9 @@
 "use strict";
 
+function readyReference(tab){
+  return tab?.referenceLoading?null:tab?.reference?.image??null;
+}
+
 // Reference images and masks share the area covering the current drawing.
 // Each owns its own asynchronous work and can be dismissed independently.
 function createStudioComparison($,documents,{ready,queue,clearHover,renderError,rememberReference,referenceChanged,report}){
@@ -13,7 +17,7 @@ function createStudioComparison($,documents,{ready,queue,clearHover,renderError,
     referenceView.style.transform="translate("+panX+"px,"+panY+"px)";
   }
   function showReference(input){
-    if(!ready()||!documents.active.reference?.image||heldReference!==null||maskView)return false;
+    if(!ready()||!readyReference(documents.active)||heldReference!==null||maskView)return false;
     heldReference=input;
     placeReference();
     referenceView.hidden=false;
@@ -113,10 +117,10 @@ function createStudioComparison($,documents,{ready,queue,clearHover,renderError,
     }
   }
   function syncControls(){
-    const tab=documents.active,reference=tab?.reference;
-    compareReference.disabled=!ready()||tab.referenceLoading||!reference?.image;
+    const tab=documents.active,image=readyReference(tab);
+    compareReference.disabled=!ready()||!image;
     compareReference.title=tab?.referenceLoading?"正在加载原图…":
-      reference?.image?reference.name+"（按住显示原图，松开恢复画稿）":"请先加载原图";
+      image?tab.reference.name+"（按住显示原图，松开恢复画稿）":"请先加载原图";
   }
   function invalidate(){
     if(!maskView)return;
@@ -164,8 +168,24 @@ function createStudioComparison($,documents,{ready,queue,clearHover,renderError,
     get covered(){return Boolean(maskView)||heldReference!==null;}};
 }
 
-// Full exports fit the whole reference. Feedback uses an already aligned
-// source rectangle, with exactly the same destination as the drawing.
+// Fit to the full drawing before cropping, just like #referenceView.
+function drawSheetReference(ctx,image,left,top,w,h,crop){
+  const width=crop?.scene.width??w,height=crop?.scene.height??h;
+  const scale=Math.min(width/image.naturalWidth,height/image.naturalHeight);
+  const rw=image.naturalWidth*scale,rh=image.naturalHeight*scale;
+  const x=(width-rw)/2,y=(height-rh)/2;
+  if(!crop){
+    ctx.drawImage(image,left+x,top+y,rw,rh);
+    return;
+  }
+  // Convert rounded 1x pixels back to document units, then to source pixels.
+  // drawImage clips out-of-bounds source areas and leaves the margins clear.
+  const [cols,rows]=Nibelle.outputSize(crop.scene,1);
+  const sx=width/cols,sy=height/rows;
+  ctx.drawImage(image,(crop.x*sx-x)/scale,(crop.y*sy-y)/scale,
+    crop.width*sx/scale,crop.height*sy/scale,left,top,w,h);
+}
+
 async function studioSheetPng(drawing,reference,layout,signal,annotate){
   signal.throwIfAborted();
   const {width,height,top,left,right,font,crop,w=drawing.width,h=drawing.height}=layout;
@@ -184,13 +204,7 @@ async function studioSheetPng(drawing,reference,layout,signal,annotate){
     }
     if(reference){
       column(left,"原图");
-      if(crop){
-        ctx.drawImage(reference,crop.x,crop.y,crop.width,crop.height,left,top,w,h);
-      }else{
-        const scale=Math.min(w/reference.naturalWidth,h/reference.naturalHeight);
-        const rw=reference.naturalWidth*scale,rh=reference.naturalHeight*scale;
-        ctx.drawImage(reference,left+(w-rw)/2,top+(h-rh)/2,rw,rh);
-      }
+      drawSheetReference(ctx,reference,left,top,w,h,crop);
     }
     column(right,crop?"画稿":"临摹图");
     ctx.drawImage(drawing,right,top,w,h);

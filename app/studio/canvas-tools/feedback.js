@@ -23,12 +23,6 @@ const CanvasFeedback=(()=>{
     const sx=scene.width*camera.zoom/w,sy=scene.height*camera.zoom/h;
     return {x:camera.panX+box.x*sx,y:camera.panY+box.y*sy,width:box.width*sx,height:box.height*sy};
   }
-  function reference(tab){
-    const image=tab.reference?.image;
-    if(tab.referenceLoading||!image)return null;
-    const [w,h]=Nibelle.outputSize(tab.scene,1);
-    return image.naturalWidth===w&&image.naturalHeight===h?image:null;
-  }
 
   // Only the context is clipped. The marked region and printed coordinates
   // always describe exactly the same part of the draft.
@@ -42,7 +36,7 @@ const CanvasFeedback=(()=>{
     // Small regions are sampled at 1x, then enlarged together with the reference.
     const pw=Math.min(w,cw),ph=Math.min(h,ch),sx=pw/cw,sy=ph/ch;
     const matrix=new DOMMatrix([sx*width/scene.width,0,0,sy*height/scene.height,-sx*x,-sy*y]);
-    return {crop:{x,y,width:cw,height:ch},w,h,pw,ph,matrix};
+    return {crop:{scene,x,y,width:cw,height:ch},w,h,pw,ph,matrix};
   }
 
   const sans='"Microsoft YaHei","PingFang SC",sans-serif';
@@ -120,14 +114,14 @@ const CanvasFeedback=(()=>{
       ctx.fillText(String(value),tableX+offset,tableY+80,108);
     }
   }
-  async function png(tab,box,signal){
+  async function png(tab,box,original,signal){
     const {scene,name}=tab,stack=LayerStack.forScene(scene);
-    const original=reference(tab),frame=framing(scene,box);
+    const frame=framing(scene,box);
     const sheet=layout(frame,box,!!original,name,stack.modified);
     const drawing=await StudioGpu.renderBitmap(scene,frame.pw,frame.ph,frame.matrix,stack.renderState(),{signal});
     try{
       return await studioSheetPng(drawing,original,sheet,signal,ctx=>annotate(ctx,sheet,box));
     }finally{drawing.close();}
   }
-  return {region,project,reference,png};
+  return {region,project,png};
 })();

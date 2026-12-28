@@ -55,6 +55,13 @@
   <script defer src="app.js"></script>
 </head>
 <body>
+<template id="helpCheckbox">
+  <div class="help-checkbox">
+    <label class="check-label"><input type="checkbox" disabled><span></span></label>
+    <button class="icon help-button help-trigger" type="button"><i data-icon="help"></i></button>
+    <span class="help-tip" role="tooltip"></span>
+  </div>
+</template>
 <header class="head">
   <div class="brand">
     <svg class="logo" width="30" height="30" viewBox="0 0 36 36" aria-hidden="true"><g id="studioMark"><rect width="36" height="36" rx="10" fill="#242826"/><path d="M6 24Q11 21 15 11Q16 9 17 12L16 23Q17 26 20 21L26 13Q29 10 29 13" stroke="#f3b69e" stroke-width="2.6" fill="none" stroke-linecap="round"/></g></svg>
@@ -81,11 +88,12 @@
 </div>
 <div id="toolOptions">
   <div id="selectOptions" role="group" aria-label="选择工具选项" hidden>
-    <button id="copySelectionId" type="button" aria-describedby="selectionId" disabled><i data-icon="copy"></i><span></span></button>
+    <button id="copySelectionId" class="tool-copy" type="button" aria-describedby="selectionId" disabled><i data-icon="copy"></i><span></span></button>
     <span id="selectionId"><span></span> <bdi></bdi></span>
   </div>
   <div id="feedbackOptions" role="group" aria-label="框选工具选项" hidden>
-    <button id="copyFeedback" type="button" aria-label="复制反馈截图" disabled><i data-icon="copy"></i><span>复制反馈截图</span></button>
+    <button id="copyFeedback" class="tool-copy" type="button" aria-label="复制反馈截图" disabled><i data-icon="copy"></i><span>复制反馈截图</span></button>
+    <div id="feedbackComparisonSlot"></div>
   </div>
 </div>
 <div id="stage" data-tool="pan">
@@ -146,7 +154,7 @@
 <input id="referenceFile" type="file" accept="image/*" hidden>
 <input id="reloadFile" type="file" hidden>
 <div class="reference-action">
-  <button id="openReference" type="button" aria-describedby="referenceHint" disabled>加载原图<i data-icon="help"></i></button>
+  <button id="openReference" class="help-trigger" type="button" aria-describedby="referenceHint" disabled>加载原图<i data-icon="help"></i></button>
   <span class="help-tip" id="referenceHint" role="tooltip">如工程为 AI 临摹，加载原图后，可按住「对比原图」查看原图与临摹图对比。</span>
 </div>
 <button id="compareReference" type="button" aria-controls="referenceView" aria-pressed="false" title="请先加载原图" disabled>对比原图</button>
@@ -197,11 +205,7 @@
 </dialog>
 <dialog id="exportDialog" aria-labelledby="exportTitle"><form method="dialog"><div class="dialoghead"><h2 id="exportTitle">导出 PNG</h2><button class="icon" value="cancel" aria-label="关闭导出"><i data-icon="close"></i></button></div>
 <p id="ratioLabel">导出倍率</p><select id="ratio" aria-labelledby="ratioLabel"><option value="0.5">0.5×</option><option value="1" selected>1×（原尺寸）</option><option value="2">2×</option><option value="4">4×</option></select><p id="outputDims" aria-live="polite"></p>
-<div class="export-comparison">
-  <label><input id="exportComparison" type="checkbox" aria-describedby="comparisonHint" disabled>导出与原图的对比图</label>
-  <button class="icon help-button" type="button" aria-label="对比图导出说明" aria-describedby="comparisonHint"><i data-icon="help"></i></button>
-  <span class="help-tip" id="comparisonHint" role="tooltip"></span>
-</div>
+<div id="exportComparisonSlot"></div>
 <p id="exportError" role="alert"></p>
 <div class="export-actions">
   <button type="button" id="copy" class="primary"><i data-icon="copy"></i><span>复制到剪贴板</span></button>
@@ -226,7 +230,7 @@
       <div class="pb-duration"><label for="playbackLength">总时长</label>
         <input id="playbackLength" type="text" inputmode="text" title="分:秒，或直接输入秒数" autocomplete="off">
       </div>
-      <label class="pb-emphasis"><input type="checkbox" checked>突出主要笔迹</label>
+      <label class="check-label pb-emphasis"><input type="checkbox" checked>突出主要笔迹</label>
     </div>
     <button class="icon" data-pb="camera" aria-label="自动运镜" title="自动运镜" aria-pressed="true"><i data-icon="camera"></i></button>
     <button class="icon" data-pb="full" aria-label="全屏" title="全屏 (F)"><i data-icon="fullscreen"></i><i data-icon="shrink"></i></button>

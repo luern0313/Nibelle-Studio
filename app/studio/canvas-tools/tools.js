@@ -128,6 +128,11 @@ class CanvasPicker {
   }
 }
 
+function syncToolCopy($,button,target,disabled=false){
+  if(!target&&document.activeElement===button)$("stage").focus({preventScroll:true});
+  button.disabled=!target||disabled;
+}
+
 function createSelectionOptions($,copyLayerReference){
   const copy=$("copySelectionId"),caption=copy.querySelector("span");
   const text=$("selectionId"),label=text.querySelector("span"),value=text.querySelector("bdi");
@@ -135,10 +140,9 @@ function createSelectionOptions($,copyLayerReference){
   function sync(scene){
     const item=LayerStack.forScene(scene).selected;
     const ref=PanelModel.layerReference(item);
-    if(!item&&document.activeElement===copy)$("stage").focus({preventScroll:true});
+    syncToolCopy($,copy,item);
     caption.textContent=copy.ariaLabel=copy.title="复制"+ref.label;
     copy.value=ref.value;
-    copy.disabled=!item;
     text.hidden=!item;
     label.textContent=item?ref.label+":":"";
     value.textContent=value.title=ref.value;
@@ -146,13 +150,13 @@ function createSelectionOptions($,copyLayerReference){
   return {element:$("selectOptions"),sync};
 }
 
-function createFeedbackOptions($,{copy,status}){
+function createFeedbackOptions($,{copy,status,comparison}){
   const button=$("copyFeedback");
   button.onclick=()=>copy();
   function sync(scene,region){
-    const {disabled,title}=status();
-    if(!region&&document.activeElement===button)$("stage").focus({preventScroll:true});
-    button.disabled=disabled||!region;
+    const {disabled,title,option}=status();
+    comparison.sync(option);
+    syncToolCopy($,button,region,disabled);
     button.title=title;
   }
   return {element:$("feedbackOptions"),sync};
@@ -264,7 +268,7 @@ class CanvasTools {
   }
   labelStage(){
     if(!this.tab){this.stage.removeAttribute("aria-description");return;}
-    const action=this.mode==="feedback"?"拖动框选":this.mode==="select"?"单击选择，拖动平移":"拖动平移";
+    const action=this.mode==="feedback"?"拖动框选，单击清框":this.mode==="select"?"单击选择，拖动平移":"拖动平移";
     this.stage.setAttribute("aria-description",action+"，滚轮缩放");
   }
   setMode(mode){
@@ -366,10 +370,12 @@ class CanvasTools {
   isDrag(a,b){
     return Math.hypot(a[0]-b[0],a[1]-b[1])>4;
   }
-  feedbackAt(end){
-    const {start}=this.feedbackDrag;
-    if(!this.isDrag(start,end))return null;
-    return CanvasFeedback.region(this.tab.scene,this.tab.camera,start,end);
+  updateFeedbackDrag(end){
+    const drag=this.feedbackDrag;
+    // Returning to the start or leaving the paper can invalidate a drag, never turn it into a tap.
+    const beyond=this.isDrag(drag.start,end);
+    drag.moved||=beyond;
+    drag.region=beyond?CanvasFeedback.region(this.tab.scene,this.tab.camera,drag.start,end):null;
   }
   down(event){
     if(!this.ready()||(event.button!==0&&event.button!==1))return;
@@ -384,7 +390,7 @@ class CanvasTools {
     const single=event.button===0&&this.pointers.size===1;
     this.pendingPick=single&&this.selecting;
     // A second contact takes over the existing pointers for a pinch.
-    this.feedbackDrag=single&&this.mode==="feedback"?{start:position,region:null}:null;
+    this.feedbackDrag=single&&this.mode==="feedback"?{start:position,moved:false,region:null}:null;
     this.syncDrag();
   }
   move(event){
@@ -400,7 +406,7 @@ class CanvasTools {
     const position=this.position(event);
     if(this.feedbackDrag){
       this.pointers.set(event.pointerId,position);
-      this.feedbackDrag.region=this.feedbackAt(position);
+      this.updateFeedbackDrag(position);
       this.render();
       return;
     }
@@ -427,8 +433,11 @@ class CanvasTools {
     const released=this.pendingPick&&event.type==="pointerup"?this.position(event):null;
     if(this.feedbackDrag){
       if(event.type==="pointerup"&&event.button===0&&this.available()){
-        const region=this.feedbackAt(this.position(event));
+        this.updateFeedbackDrag(this.position(event));
+        const {moved,region}=this.feedbackDrag;
+        // The primary touch may be holding the reference button while another finger draws.
         if(region)this.feedbackBox={scene:this.tab.scene,region};
+        else if(!moved&&event.isPrimary&&document.elementFromPoint(event.clientX,event.clientY)===this.stage)this.feedbackBox=null;
       }
       this.feedbackDrag=null;
     }

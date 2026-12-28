@@ -76,6 +76,34 @@
   function glyph(name){
     return '<svg class="glyph" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[name]+'"/></svg>';
   }
+  function createHelpCheckbox(host,{id,label,hintId,helpLabel,onChange}){
+    const group=$("helpCheckbox").content.firstElementChild.cloneNode(true);
+    const input=group.querySelector("input"),help=group.querySelector("button"),tip=group.querySelector(".help-tip");
+    input.id=id;
+    group.querySelector("label span").textContent=label;
+    help.setAttribute("aria-label",helpLabel);
+    tip.id=hintId;
+    input.setAttribute("aria-describedby",hintId);
+    help.setAttribute("aria-describedby",hintId);
+    input.onchange=()=>onChange(input.checked);
+    host.append(group);
+    return {input,sync({checked,disabled,hint}){
+      input.checked=checked;
+      input.disabled=disabled;
+      tip.textContent=hint;
+    }};
+  }
+  const exportComparison=createHelpCheckbox($("exportComparisonSlot"),{
+    id:"exportComparison",label:"导出与原图的对比图",hintId:"comparisonHint",helpLabel:"对比图导出说明",
+    onChange:checked=>{exportSession.compare=checked;updateOutput();}
+  });
+  const feedbackComparison=createHelpCheckbox($("feedbackComparisonSlot"),{
+    id:"feedbackComparison",label:"导出对比图",hintId:"feedbackComparisonHint",helpLabel:"对比反馈图说明",
+    onChange:checked=>{
+      documents.active.reference.includeInFeedback=checked;
+      canvasTools.refresh();
+    }
+  });
   const welcome=$("welcome"),welcomeError=$("welcomeError");
   StudioExamples.mount({
     open:(file,version)=>openFiles([{file,example:version}]),
@@ -107,7 +135,9 @@
     },
     rememberReference:tab=>saveWorkspace({tabs:[tabRecord(tab)]})
   });
-  const toolOptions=createCanvasToolOptions($,copyLayerReference,{copy:copyFeedback,status:feedbackStatus});
+  const toolOptions=createCanvasToolOptions($,copyLayerReference,{
+    copy:copyFeedback,status:feedbackStatus,comparison:feedbackComparison
+  });
   const canvasTools=new CanvasTools(stage,$("canvasTools"),new CanvasOverlay($("selectionOverlay")),{
     options:toolOptions,
     select:item=>sidebar.selectFromCanvas(item),pan:panBy,zoom:setZoom,zoomRange,pinchBy,
@@ -604,7 +634,8 @@
   window.addEventListener("keydown",e=>{
     // Without closedby, repeated Escape can send a non-cancelable dialog event.
     if(e.key==="Escape"&&exportSession?.job?.copying){e.preventDefault();return;}
-    if(e.isComposing||playback.active||$("aboutDialog").open||$("exportDialog").open||["INPUT","SELECT","TEXTAREA"].includes(e.target.tagName))return;
+    if(e.isComposing||playback.active||$("aboutDialog").open||$("exportDialog").open)return;
+    if(e.target!==feedbackComparison.input&&["INPUT","SELECT","TEXTAREA"].includes(e.target.tagName))return;
     if(e.key==="Alt")canvasTools.altChanged(true);
     if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="o"){e.preventDefault();pickDrawings();return}
     if(!ready()||e.ctrlKey||e.metaKey||e.altKey)return;
@@ -646,19 +677,26 @@
     };
   }
   const exportDialog=$("exportDialog"),saveButton=$("save"),copyButton=$("copy"),ratio=$("ratio");
-  const exportComparison=$("exportComparison");
   const closeExport=exportDialog.querySelector('[value="cancel"]');
   const canCopyPng=navigator.clipboard?.write&&window.ClipboardItem&&ClipboardItem.supports?.("image/png")!==false;
   closeOnBackdrop($("aboutDialog"));
   closeOnBackdrop(exportDialog,()=>!exportSession.job);
   exportDialog.oncancel=e=>{if(exportSession?.job?.copying)e.preventDefault();};
+  function comparisonState(selected,busyHint,readyHint,missingHint){
+    const tab=documents.active,image=readyReference(tab);
+    return {
+      checked:!!image&&selected,
+      disabled:!image||!!busyHint,
+      hint:busyHint||(tab.referenceLoading?"正在加载原图":image?readyHint:missingHint)
+    };
+  }
   function updateComparisonOption(){
-    const tab=documents.active,hasReference=!!tab.reference?.image&&!tab.referenceLoading;
-    exportComparison.closest(".export-comparison").classList.toggle("needs-reference",!hasReference);
-    exportComparison.disabled=!!exportSession.job||!hasReference;
-    if(!hasReference)exportComparison.checked=false;
-    $("comparisonHint").textContent=hasReference?"可对比原图与临摹图效果":
-      tab.referenceLoading?"正在加载原图":"如工程为 AI 临摹，在底栏加载原图后，\n可勾选此项对比原图与临摹图效果";
+    const {compare,job}=exportSession;
+    const busy=job&&(job.copying?"正在复制…":"正在渲染…");
+    const option=comparisonState(compare,busy,"可对比原图与临摹图效果",
+      "如工程为 AI 临摹，在底栏加载原图后，\n可勾选此项对比原图与临摹图效果");
+    exportSession.compare=option.checked;
+    exportComparison.sync(option);
   }
   function comparisonLayout(w,h){
     const font=Math.max(12,Math.round(Math.min(w/32,h/20)));
@@ -674,7 +712,7 @@
     try{
       const [w,h]=Nibelle.outputSize(scene,Number(ratio.value));
       if(!w||!h)throw Error("尺寸不足 1 像素，请提高倍率。");
-      const {width,height}=exportComparison.checked?comparisonLayout(w,h):{width:w,height:h};
+      const {width,height}=exportSession.compare?comparisonLayout(w,h):{width:w,height:h};
       valid=Nibelle.fitsCanvas(width,height);
       $("outputDims").textContent=width+" × "+height+" px"+(valid?"":"，超出整图导出上限");
     }catch(error){$("outputDims").textContent=StudioGpu.message(error)}
@@ -697,12 +735,11 @@
     if(!ready())return;
     canvasTools.cancelFeedbackDrag();
     endExport();
-    exportSession={scene:documents.active.scene,name:documents.active.name,job:null};
-    exportComparison.checked=false;
+    exportSession={scene:documents.active.scene,name:documents.active.name,job:null,compare:false};
     ratio.value="1";updateOutput();exportDialog.showModal();
   };
   exportDialog.onclose=()=>{if(!exportDialog.open)endExport();};
-  ratio.onchange=exportComparison.onchange=()=>updateOutput();
+  ratio.onchange=()=>updateOutput();
   async function comparisonPng(reference,png,signal){
     const drawing=await createImageBitmap(png);
     try{
@@ -742,14 +779,19 @@
     return copyFromWorkspace(()=>navigator.clipboard.writeText(value),"已复制："+value);
   }
   function feedbackStatus(){
-    if(!canCopyPng)return {disabled:true,title:"当前浏览器环境不支持复制图片。"};
-    const content=CanvasFeedback.reference(documents.active)?"原图与画稿":"仅画稿";
-    return {disabled:!!clipboardJob,title:"复制反馈截图（"+content+"）"};
+    const option=comparisonState(documents.active.reference?.includeInFeedback!==false,clipboardJob&&"正在复制…",
+      "勾选后，左侧显示原图，右侧显示画稿","如工程为 AI 临摹，加载原图后可生成对比反馈图");
+    const content=option.checked?"原图与画稿":"仅画稿";
+    const title=canCopyPng?"复制反馈截图（"+content+"）":"当前浏览器环境不支持复制图片。";
+    return {disabled:!canCopyPng||!!clipboardJob,title,option};
   }
   function copyFeedback(){
     const box=canvasTools.feedbackRegion;
-    if(!box||feedbackStatus().disabled)return;
-    return copyFromWorkspace(signal=>copyPng(CanvasFeedback.png(documents.active,box,signal)),"反馈截图已复制，可连同修改要求发给 AI");
+    if(!box)return;
+    const {disabled,option}=feedbackStatus();
+    if(disabled)return;
+    const tab=documents.active,original=option.checked?tab.reference.image:null;
+    return copyFromWorkspace(signal=>copyPng(CanvasFeedback.png(tab,box,original,signal)),"反馈截图已复制，可连同修改要求发给 AI");
   }
   async function copyPng(png){
     // Start the write in the click handler. Observe both failures, since a
@@ -760,7 +802,7 @@
   copyButton.onclick=saveButton.onclick=async({currentTarget:button})=>{
     if(!exportSession||button.disabled)return;
     const session=exportSession,k=Number(ratio.value),toClipboard=button===copyButton;
-    const reference=exportComparison.checked?documents.active.reference.image:null;
+    const reference=session.compare?readyReference(documents.active):null;
     const job={button,controller:new AbortController(),copying:false};
     session.job=job;
     if(toClipboard){
