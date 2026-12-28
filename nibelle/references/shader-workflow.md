@@ -161,4 +161,4 @@ Invoke-Nib render $package --region 1016 92 24 16 --out (Join-Path $review 'deli
 Invoke-Nib compare (Join-Path $review 'harbor-draft.png') (Join-Path $review 'delivered.png') --out (Join-Path $review 'package-review')
 ```
 
-上例最后一步验证同一版草稿和交付包的渲染是否一致。原创按目标外观和图层联动验收，局修对照改前稿，临摹用 `compare` 与已对齐的干净原图在同一范围复比。发现偏差就回草稿修订，重新打包、检查，从新包出图。GPU 不可用时记录具体错误，保留草稿和上次成功输出，设备恢复后从中断处继续。
+上例最后一步验证同一版草稿和交付包的渲染是否一致。原创按目标外观和图层联动验收，局修对照改前稿，临摹按[原框复比](review-loop.md#临摹怎样按原框复比)区分画稿偏差与主动修复。发现非预期偏差时回草稿修订，重新打包、检查，从新包出图。GPU 不可用时记录具体错误，保留草稿和上次成功输出，设备恢复后从中断处继续。
