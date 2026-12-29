@@ -21,7 +21,7 @@ const StudioExamples = (() => {
 
       const preview = button.querySelector("img");
       preview.onerror = () => { preview.hidden = true; };
-      preview.src = folder + title + ".png";
+      preview.src = folder + title + ".webp";
       button.onclick = () => select(entry, button, actions);
       list.append(button);
     }

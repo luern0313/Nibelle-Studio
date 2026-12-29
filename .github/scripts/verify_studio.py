@@ -60,7 +60,7 @@ def verify():
     wasm = "wasm/nibelle_bg.wasm"
     expected = page.assets | {"index.html", wasm, wasm + ".js"}
     for entry in page.catalog:
-        expected.update(f"examples/{entry['title']}.{ext}" for ext in ("js", "png"))
+        expected.update(f"examples/{entry['title']}.{ext}" for ext in ("js", "webp"))
         if entry.get("reference"):
             expected.add(f"examples/{entry['title']}.reference.js")
     files = {file.relative_to(STUDIO).as_posix(): file for file in STUDIO.rglob("*") if file.is_file()}
