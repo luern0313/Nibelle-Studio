@@ -54,7 +54,18 @@ class StudioCamera {
   documentPoint([x,y]){
     return [(x-this.panX)/this.zoom,(y-this.panY)/this.zoom];
   }
-  physical(w,h,k){
-    return {w:Math.max(1,Math.round(w*k)),h:Math.max(1,Math.round(h*k)),s:this.zoom*k,x:this.panX*k,y:this.panY*k};
+  static stageOrigin({left,top},k=window.devicePixelRatio||1){
+    // Pointer events use CSS pixels, while the preview uses the same origin in device pixels.
+    const pixelX=Math.round(left*k),pixelY=Math.round(top*k);
+    return {left:pixelX/k,top:pixelY/k,pixelX,pixelY,k};
+  }
+  physical(rect,k){
+    // Snap both stage edges separately. The display offset must not change the drawing's sampling phase.
+    const origin=StudioCamera.stageOrigin(rect,k);
+    return {
+      w:Math.max(1,Math.round(rect.right*k)-origin.pixelX),h:Math.max(1,Math.round(rect.bottom*k)-origin.pixelY),
+      offsetX:origin.left-rect.left,offsetY:origin.top-rect.top,
+      s:this.zoom*k,x:this.panX*k,y:this.panY*k
+    };
   }
 }

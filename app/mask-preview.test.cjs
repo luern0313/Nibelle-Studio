@@ -115,10 +115,10 @@ for(const backend of ["gpu"]){
       gray(await thumb(button(p,"empty","mask"),[[19,24],[29,24],[8,24]]),[255,64,0],"empty group with user-space mask");
       for(const [id,kind,values] of cases){
         const b=button(p,id,kind);
+        await b.scrollIntoViewIfNeeded();
         gray(await thumb(b,thumbPoints),values.slice(0,4),id+" "+kind+" thumbnail");
-        const left=await row(p,id).locator(".layer-thumbnail").boundingBox(),right=await b.boundingBox();
-        assert.ok(right.x>=left.x+left.width-0.5);
-        await b.scrollIntoViewIfNeeded();const box=await b.boundingBox();
+        const left=await row(p,id).locator(".layer-thumbnail").boundingBox(),box=await b.boundingBox();
+        assert.ok(box.x>=left.x+left.width-0.5);
         await p.mouse.move(box.x+box.width/2,box.y+box.height/2);await p.mouse.down();
         await p.locator("#maskView").waitFor({state:"visible"});
         assert.equal(await b.getAttribute("aria-pressed"),"true");

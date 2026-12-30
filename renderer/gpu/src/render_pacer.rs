@@ -44,14 +44,16 @@ impl RenderPacer {
         }
     }
 
+    /// Report a pacing boundary. Foreground rendering may still have one batch in flight.
     #[cfg(target_arch = "wasm32")]
-    pub(crate) async fn submitted(&mut self) -> Result<()> {
-        if self.background {
+    pub(crate) async fn submitted(&mut self, pressure: bool) -> Result<bool> {
+        let paced = self.background || pressure;
+        if paced {
             // wgpu 24's browser backend does not implement its queue callback.
-            // The JS endpoint waits on the actual WebGPU device for this canvas.
+            // The JS endpoint tracks completion on the actual canvas device.
             self.suspend(true).await?;
         }
-        Ok(())
+        Ok(paced)
     }
 
     #[cfg(target_arch = "wasm32")]

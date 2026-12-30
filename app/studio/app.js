@@ -293,7 +293,9 @@
   function draw(){
     frameId=0;if(!ready()||playback.active)return;
     const {scene,camera:{zoom,panX,panY}}=documents.active;
-    const w=stage.clientWidth,h=stage.clientHeight,k=dpr(),camera=physicalCamera(w,h,k);
+    const w=stage.clientWidth,h=stage.clientHeight,k=dpr(),camera=physicalCamera(k);
+    const origin=camera.offsetX+"px "+camera.offsetY+"px";
+    if(stage.style.getPropertyValue("--canvas-origin")!==origin)stage.style.setProperty("--canvas-origin",origin);
     const [left,paperWidth]=paperExtent(panX,scene.width*zoom,w);
     const [top,paperHeight]=paperExtent(panY,scene.height*zoom,h);
     const p=$("paper").style;
@@ -307,7 +309,7 @@
         updateProbe(documents.active,damage);
       }
       preview.setCovered(comparison.covered||document.hidden);
-      const result=preview.draw($("view"),camera,w/camera.w,h/camera.h);
+      const result=preview.draw($("view"),camera,1/k,1/k);
       comparison.draw(camera);
       const view=$("view");
       const quality=result.exact?"exact":"preview";
@@ -331,13 +333,16 @@
   function updateProbe(tab,damage){
     documents.updateProbe(tab,image=>{
       if(tab!==documents.active)return;
-      const w=stage.clientWidth,h=stage.clientHeight,camera=physicalCamera(w,h);
-      if(damage===undefined)preview.setProbe(image);else preview.compose(image,camera,damage,w/camera.w,h/camera.h);
+      if(damage===undefined)preview.setProbe(image);
+      else{
+        const k=dpr();
+        preview.compose(image,physicalCamera(k),damage,1/k,1/k);
+      }
       overview.invalidate();queue();
     }).catch(error=>{if(tab===documents.active)renderError(error);});
   }
-  function physicalCamera(width=stage.clientWidth,height=stage.clientHeight,k=dpr()){
-    return documents.active.camera.physical(width,height,k);
+  function physicalCamera(k=dpr()){
+    return documents.active.camera.physical(stage.getBoundingClientRect(),k);
   }
   function rendererReady(){return StudioGpu.enabled&&!StudioGpu.lost&&!recovering;}
   // Opening files during startup is safe: openQueue waits for workspace restoration.

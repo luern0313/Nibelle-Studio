@@ -636,6 +636,13 @@ impl Plan {
                 || p.segments.len() + segments.len() > 4_000_000
                 || p.refs.len() > 4_000_000
         }) {
+            // Only the last packet can grow. Release its spare capacity before
+            // building the next one so it doesn't accumulate across the plan.
+            if let Some(previous) = self.packets.last_mut() {
+                previous.segments.shrink_to_fit();
+                previous.tasks.shrink_to_fit();
+                previous.refs.shrink_to_fit();
+            }
             self.packets.push(Packet {
                 shader: texture.map(|b| b.shader.clone()),
                 ..Default::default()

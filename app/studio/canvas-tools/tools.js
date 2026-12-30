@@ -325,14 +325,19 @@ class CanvasTools {
   prepareDashes(){
     if(this.mode==="select"&&this.tab)this.picker.prepare(this.tab.scene);
   }
-  position(event){
-    const box=this.stage.getBoundingClientRect();
-    return [event.clientX-box.left,event.clientY-box.top];
+  position(event,origin=StudioCamera.stageOrigin(this.stage.getBoundingClientRect())){
+    // A pointer can report a device pixel edge rounded to float32. Recover
+    // that edge before crop rounding, preserving genuine subpixel input.
+    const css=value=>{
+      const edge=Math.round(value*origin.k)/origin.k;
+      return Math.fround(edge)===value?edge:value;
+    };
+    return [css(event.clientX)-origin.left,css(event.clientY)-origin.top];
   }
   touchPoints(touches){
     const [a,b]=touches;
-    const box=this.stage.getBoundingClientRect();
-    const point=touch=>[touch.clientX-box.left,touch.clientY-box.top];
+    const origin=StudioCamera.stageOrigin(this.stage.getBoundingClientRect());
+    const point=touch=>this.position(touch,origin);
     return a.identifier<b.identifier?[point(a),point(b)]:[point(b),point(a)];
   }
   rememberPointer(event){

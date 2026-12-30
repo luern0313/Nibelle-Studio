@@ -64,10 +64,21 @@ function createGpuEndpoint(send, inWindow = false) {
     return surface;
   }
 
-  function checkpointFor(request, yieldCheckpoint = yieldTask) {
+  function checkpointFor(request, {yieldCheckpoint = yieldTask, overlap = false} = {}) {
+    let previous;
     return async waitForBatch => {
-      if (waitForBatch) await renderDevice.queue.onSubmittedWorkDone();
+      if (waitForBatch) {
+        const submitted = renderDevice.queue.onSubmittedWorkDone();
+        if (overlap) {
+          // Encode the next foreground batch while the GPU finishes this one.
+          // At the next pressure boundary only the newest batch may remain in flight.
+          const pending = previous;
+          previous = submitted.catch(error => { request.gpuError = error; });
+          await pending;
+        } else await submitted;
+      }
       await yieldCheckpoint();
+      if (request.gpuError) throw request.gpuError;
       return !request.cancelled;
     };
   }
@@ -80,21 +91,24 @@ function createGpuEndpoint(send, inWindow = false) {
     let bitmap;
     try {
       const matrix = new Float64Array(args.matrix);
+      const checkpoint = checkpointFor(request, {overlap:!args.background});
       if (args.index !== undefined) {
         request.tip = await renderEngine.play_frame(record.drawing, display, args.width, args.height,
-          matrix, args.index, args.progress, checkpointFor(request));
+          matrix, args.index, args.progress, checkpoint);
       } else {
         setLayers(record, args.state);
         await renderEngine.render(record.drawing, display, args.width, args.height,
-          matrix, new Uint32Array(args.rect || []), checkpointFor(request), args.background);
+          matrix, new Uint32Array(args.rect || []), checkpoint, args.background);
       }
       if (request.cancelled) return;
       bitmap = inWindow ? await createImageBitmap(canvas) : canvas.transferToImageBitmap();
     } finally {
       // A cancelled job can already have submitted work. Drain it before admitting
       // the next job, including when no image was presented.
-      try { if (renderDevice) await renderDevice.queue.onSubmittedWorkDone(); }
-      catch (error) { bitmap?.close(); throw error; }
+      try {
+        if (renderDevice) await renderDevice.queue.onSubmittedWorkDone();
+        if (request.gpuError) throw request.gpuError;
+      } catch (error) { bitmap?.close(); throw error; }
     }
     return bitmap;
   }
@@ -129,7 +143,7 @@ function createGpuEndpoint(send, inWindow = false) {
       }
       case "open": return addDrawing(args, !args.sample);
       case "dashCenters": return getDrawing(args.drawing).drawing.dash_centers(args.indices,
-        checkpointFor(request, yieldBackground));
+        checkpointFor(request, {yieldCheckpoint:yieldBackground}));
       case "release": {
         drawings.get(args.id)?.drawing.free();
         drawings.delete(args.id);

@@ -281,6 +281,7 @@ dialog{width:min(350px,90vw);border:1px solid var(--edge);border-radius:14px;pad
 }
 #compareReference{touch-action:none;user-select:none}
 #compareReference[aria-pressed=true]{background:#654a3b;border-color:#654a3b;color:white}
+#paper,#referenceView,#maskView,#selectionOverlay{translate:var(--canvas-origin,none)}
 #referenceView{position:absolute;left:0;top:0;z-index:1;pointer-events:none}
 #referenceView img{display:block;width:100%;height:100%;object-fit:contain}
 #referenceView:not([hidden])+#motion{visibility:hidden}
@@ -288,6 +289,7 @@ dialog{width:min(350px,90vw);border:1px solid var(--edge);border-radius:14px;pad
 #maskView:not([hidden])~#motion{visibility:hidden}
 
 #motion,#motion>div{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#motion{transform-origin:0 0}
 #motion .cached-pixels{position:absolute;inset:0;pointer-events:none}
 #motion canvas{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
 

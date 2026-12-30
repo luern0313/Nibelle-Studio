@@ -1,10 +1,16 @@
 use crate::geometry::Result;
-use crate::plan::{Blend, Draw, Plan, EXPORT};
-use std::collections::{HashMap, HashSet};
+use crate::plan::{Blend, Draw, Packet, Plan, EXPORT};
+use std::collections::{hash_map::Entry, HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use wgpu::{self as w, util::DeviceExt};
 
 const COLOR: w::TextureFormat = w::TextureFormat::Rgba8Unorm;
+// Live layers and brush coverage can span submissions. Idle textures can be
+// reused, but retired brush buffers require a submit to release their storage.
+const IDLE_TEXTURE_BYTES: u64 = 64 * 1024 * 1024;
+// Pace roughly one full coverage packet, including its input buffers.
+const RETIRED_BRUSH_BYTES: u64 = 16 * 1024 * 1024;
+
 // A snapshot can also be borrowed by an in-flight plan. Destroying one
 // handle must never invalidate another owner of the same texture.
 pub type Image = Arc<Attachment>;
@@ -24,11 +30,13 @@ impl Drop for Attachment {
 // handles until the last command buffer has been submitted or abandoned.
 #[derive(Default)]
 struct DrawBuffers {
+    bytes: u64,
     #[cfg(target_arch = "wasm32")]
     handles: Vec<w::Buffer>,
 }
 impl DrawBuffers {
     fn hold(&mut self, buffer: w::Buffer) -> w::Buffer {
+        self.bytes += buffer.size();
         #[cfg(target_arch = "wasm32")]
         self.handles.push(buffer.clone());
         buffer
@@ -43,7 +51,12 @@ impl Drop for DrawBuffers {
     }
 }
 
-/// Reuse render attachments at their exact allocation size. Regular renders
+struct BrushSample {
+    coverage: w::Buffer,
+    buffers: DrawBuffers,
+}
+
+/// Reuse render attachments by allocation size. Regular renders
 /// borrow a fresh pool; a playback display can keep large ones between frames.
 #[derive(Default)]
 struct Bucket {
@@ -51,34 +64,72 @@ struct Bucket {
     returns: usize,
 }
 #[derive(Default)]
-pub(crate) struct ImagePool(HashMap<(u32, u32), Bucket>);
+pub(crate) struct ImagePool {
+    buckets: HashMap<(u32, u32), Bucket>,
+    idle_bytes: u64,
+}
 impl ImagePool {
+    fn bytes((w, h): (u32, u32)) -> u64 {
+        w as u64 * h as u64 * 4
+    }
     pub fn put(&mut self, img: Image) {
         let key = (img.texture.width(), img.texture.height());
-        let bucket = self.0.entry(key).or_default();
+        self.idle_bytes += Self::bytes(key);
+        let bucket = self.buckets.entry(key).or_default();
         bucket.images.push(img);
         bucket.returns += 1;
     }
+    fn matching_size(&self, size: (u32, u32), scratch: bool) -> Option<(u32, u32)> {
+        if self
+            .buckets
+            .get(&size)
+            .is_some_and(|b| !b.images.is_empty())
+        {
+            return Some(size);
+        }
+        if !scratch {
+            return None;
+        }
+        // A scratch layer only draws through its logical viewport. Bound the
+        // cost of clearing unused pixels when reusing a larger attachment.
+        let max_bytes = Self::bytes(size) * 2;
+        self.buckets
+            .iter()
+            .filter(|(_, bucket)| !bucket.images.is_empty())
+            .map(|(&key, _)| key)
+            .filter(|&(w, h)| w >= size.0 && h >= size.1 && Self::bytes((w, h)) <= max_bytes)
+            .min_by_key(|&key| (Self::bytes(key), key.0))
+    }
     fn take(&mut self, key: (u32, u32)) -> Option<Image> {
-        self.0.get_mut(&key)?.images.pop()
+        let img = self.buckets.get_mut(&key)?.images.pop()?;
+        self.idle_bytes -= Self::bytes(key);
+        Some(img)
+    }
+    fn keep_hot(&mut self, budget: u64) {
+        let mut hot: Vec<_> = self.buckets.iter_mut().collect();
+        hot.sort_unstable_by_key(|(key, bucket)| {
+            std::cmp::Reverse((bucket.returns, key.0 * key.1, key.0))
+        });
+        self.idle_bytes = 0;
+        for (&key, bucket) in hot {
+            let bytes = Self::bytes(key);
+            bucket
+                .images
+                .truncate(((budget - self.idle_bytes) / bytes) as usize);
+            self.idle_bytes += bytes * bucket.images.len() as u64;
+        }
+        self.buckets.retain(|_, bucket| !bucket.images.is_empty());
     }
     #[cfg(target_arch = "wasm32")]
     pub fn trim(&mut self) {
         // Evict cold sizes before spending the next frame's budget. A jump
         // may have needed many more attachments than a normal playback step.
-        self.0.retain(|&(w, h), bucket| {
+        self.buckets.retain(|&(w, h), bucket| {
             bucket.images.truncate(bucket.returns);
             w * h >= 65536 && !bucket.images.is_empty()
         });
-        let mut hot: Vec<_> = self.0.iter_mut().collect();
-        hot.sort_unstable_by_key(|(key, bucket)| {
-            std::cmp::Reverse((bucket.returns, key.0 * key.1, key.0))
-        });
-        let mut remaining = 16 * 1024 * 1024; // 64 MiB of RGBA8.
-        for (&(w, h), bucket) in hot {
-            let pixels = w * h;
-            bucket.images.truncate((remaining / pixels) as usize);
-            remaining -= pixels * bucket.images.len() as u32;
+        self.keep_hot(IDLE_TEXTURE_BYTES);
+        for bucket in self.buckets.values_mut() {
             bucket.returns = 0;
         }
     }
@@ -395,6 +446,50 @@ impl Renderer {
                 }),
         ))
     }
+    fn sample_brush(
+        &self,
+        p: &Packet,
+        enc: &mut w::CommandEncoder,
+        brush_cache: &mut HashMap<Arc<str>, w::ComputePipeline>,
+    ) -> Result<BrushSample> {
+        let mut buffers = DrawBuffers::default();
+        let size = p.pixels as u64 * 4;
+        if size > self.device.limits().max_storage_buffer_binding_size as u64 {
+            return Err("笔刷采样区超出设备上限".into());
+        }
+        let result = buffers.hold(self.device.create_buffer(&w::BufferDescriptor {
+            label: Some("Nibelle Engine coverage"),
+            size,
+            mapped_at_creation: false,
+            usage: w::BufferUsages::STORAGE,
+        }));
+        let inputs = [&p.brushes, &p.segments, &p.tasks, &p.refs]
+            .map(|v| self.buffer(bytemuck::cast_slice(v), &mut buffers));
+        let [b, s, t, r] = inputs;
+        let brush = if let Some(code) = &p.shader {
+            brush_cache
+                .entry(code.clone())
+                .or_insert_with(|| self.brush_pipeline(code))
+        } else {
+            &self.brush
+        };
+        let group = bind_buffers(
+            &self.device,
+            &brush.get_bind_group_layout(0),
+            &[&b?, &s?, &t?, &r?, &result],
+        );
+        let mut pass = enc.begin_compute_pass(&Default::default());
+        pass.set_pipeline(brush);
+        pass.set_bind_group(0, &group, &[]);
+        let jobs = p.tasks.len() as u32 / 12;
+        let x = jobs.min(1024);
+        pass.dispatch_workgroups(x, jobs.div_ceil(x), 1);
+        drop(pass);
+        Ok(BrushSample {
+            coverage: result,
+            buffers,
+        })
+    }
     pub fn draw(&self, plan: &Plan, output: usize) -> Result<Image> {
         crate::render_pacer::immediate(self.draw_paced(
             plan,
@@ -443,7 +538,11 @@ impl Renderer {
         if render_cache.len() > 128 {
             render_cache.clear();
         }
-        for step in &plan.steps {
+        let mut packet_end = vec![0; plan.packets.len()];
+        for (index, step) in plan.steps.iter().enumerate() {
+            if let Some(id) = step.packet {
+                packet_end[id] = index + 1;
+            }
             if let Some(code) = &step.shader {
                 pacer.checkpoint().await?;
                 let mode = step.blend as usize;
@@ -466,43 +565,8 @@ impl Renderer {
         if brush_cache.len() > 128 {
             brush_cache.clear();
         }
-        let mut samples = Vec::new();
-        for p in &plan.packets {
-            pacer.checkpoint().await?;
-            let size = p.pixels as u64 * 4;
-            if size > self.device.limits().max_storage_buffer_binding_size as u64 {
-                return Err("笔刷采样区超出设备上限".into());
-            }
-            let result = buffers.hold(self.device.create_buffer(&w::BufferDescriptor {
-                label: Some("Nibelle Engine coverage"),
-                size,
-                mapped_at_creation: false,
-                usage: w::BufferUsages::STORAGE,
-            }));
-            let inputs = [&p.brushes, &p.segments, &p.tasks, &p.refs]
-                .map(|v| self.buffer(bytemuck::cast_slice(v), &mut buffers));
-            let [b, s, t, r] = inputs;
-            let brush = if let Some(code) = &p.shader {
-                brush_cache
-                    .entry(code.clone())
-                    .or_insert_with(|| self.brush_pipeline(code))
-            } else {
-                &self.brush
-            };
-            let group = bind_buffers(
-                &self.device,
-                &brush.get_bind_group_layout(0),
-                &[&b?, &s?, &t?, &r?, &result],
-            );
-            let mut pass = enc.begin_compute_pass(&Default::default());
-            pass.set_pipeline(brush);
-            pass.set_bind_group(0, &group, &[]);
-            let jobs = p.tasks.len() as u32 / 12;
-            let x = jobs.min(1024);
-            pass.dispatch_workgroups(x, jobs.div_ceil(x), 1);
-            drop(pass);
-            samples.push(result);
-        }
+        let mut samples = HashMap::new();
+        let mut retired_bytes = 0;
         let mut live: HashMap<usize, Image> = HashMap::new();
         let mut initialized = HashSet::new();
         for (&id, img) in &plan.retained {
@@ -516,15 +580,27 @@ impl Renderer {
                 n.div_ceil(64) * 64
             }
         };
-        let allocate = |i: usize, pool: &mut ImagePool| {
+        let allocation_size = |i: usize| {
             let l = &plan.layers[i];
-            let key = if i == output {
+            if i == output {
                 (l.width, l.height)
             } else {
                 (bucket(l.width).min(limit), bucket(l.height).min(limit))
-            };
-            pool.take(key)
-                .unwrap_or_else(|| image(&self.device, key.0, key.1))
+            }
+        };
+        let cached_size = |i: usize, pool: &ImagePool| {
+            pool.matching_size(
+                allocation_size(i),
+                cfg!(target_arch = "wasm32") && i != output,
+            )
+        };
+        let allocate = |i: usize, pool: &mut ImagePool| {
+            cached_size(i, pool)
+                .and_then(|key| pool.take(key))
+                .unwrap_or_else(|| {
+                    let (w, h) = allocation_size(i);
+                    image(&self.device, w, h)
+                })
         };
         let clear = |enc: &mut w::CommandEncoder, img: &Image| {
             let pass = enc.begin_render_pass(&w::RenderPassDescriptor {
@@ -548,11 +624,32 @@ impl Renderer {
         while i < plan.steps.len() {
             pacer.checkpoint().await?;
             let target = plan.steps[i].target;
-            let end = i + plan.steps[i..]
+            // Encode a packet just before its first draw. Even a single target
+            // may consume many packets, so allow a pass to end at a packet boundary.
+            let mut end = i;
+            let mut flush_brushes = false;
+            for step in plan.steps[i..]
                 .iter()
                 .take(1024)
                 .take_while(|s| s.target == target)
-                .count();
+            {
+                end += 1;
+                if let Some(id) = step.packet {
+                    if let Entry::Vacant(slot) = samples.entry(id) {
+                        pacer.checkpoint().await?;
+                        let sample =
+                            self.sample_brush(&plan.packets[id], &mut enc, &mut brush_cache)?;
+                        slot.insert(sample);
+                    }
+                    if packet_end[id] == end {
+                        retired_bytes += samples[&id].buffers.bytes;
+                        if cfg!(target_arch = "wasm32") && retired_bytes >= RETIRED_BRUSH_BYTES {
+                            flush_brushes = true;
+                            break;
+                        }
+                    }
+                }
+            }
             let dest = live
                 .entry(target)
                 .or_insert_with(|| allocate(target, pool))
@@ -591,7 +688,7 @@ impl Renderer {
                                     binding: 2,
                                     resource: s
                                         .packet
-                                        .map(|j| &samples[j])
+                                        .map(|j| &samples[&j].coverage)
                                         .unwrap_or(&self.zero)
                                         .as_entire_binding(),
                                 },
@@ -675,7 +772,16 @@ impl Renderer {
             }
             i = end;
             passes_in_batch += 1;
-            if passes_in_batch == 256 && i < plan.steps.len() {
+            let Some(next) = plan.steps.get(i) else {
+                break;
+            };
+            // Trim only if the next target would grow the working set.
+            let trim_pool = cfg!(target_arch = "wasm32")
+                && pool.idle_bytes >= IDLE_TEXTURE_BYTES
+                && !live.contains_key(&next.target)
+                && cached_size(next.target, pool).is_none();
+            let pressure = trim_pool || flush_brushes;
+            if passes_in_batch == 256 || pressure {
                 // Thousands of isolated brush and blur passes otherwise keep a single
                 // driver command buffer (and its tracking data) alive until readback.
                 let batch = std::mem::replace(
@@ -683,13 +789,26 @@ impl Renderer {
                     self.device.create_command_encoder(&Default::default()),
                 );
                 let submitted = self.queue.submit(Some(batch.finish()));
+                // Resources referenced by encoded commands must survive submit.
+                // Keep a small set of hot sizes to avoid reallocation on every blur.
+                if trim_pool {
+                    pool.keep_hot(IDLE_TEXTURE_BYTES / 4);
+                }
+                let before = samples.len();
+                samples.retain(|&id, _| packet_end[id] > i);
+                if pressure || samples.len() != before {
+                    bindings.clear();
+                }
                 #[cfg(not(target_arch = "wasm32"))]
                 self.device
                     .poll(w::Maintain::WaitForSubmissionIndex(submitted));
                 #[cfg(target_arch = "wasm32")]
                 {
                     let _ = submitted;
-                    pacer.submitted().await?;
+                    // Unpaced foreground submissions still count toward the next limit.
+                    if pacer.submitted(pressure).await? {
+                        retired_bytes = 0;
+                    }
                 }
                 passes_in_batch = 0;
             }

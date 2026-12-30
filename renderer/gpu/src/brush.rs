@@ -259,7 +259,7 @@ pub fn prepare(id: &str, path: &BezPath, width: f64, cfg: &Attrs) -> Result<Brus
     if s < length {
         intervals.push((s, length))
     }
-    for (lo, hi) in intervals {
+    for &(lo, hi) in &intervals {
         let station = |s: f64| {
             let (p, n) = line.at(s);
             let t = s / length;
@@ -315,6 +315,12 @@ pub fn prepare(id: &str, path: &BezPath, width: f64, cfg: &Attrs) -> Result<Brus
                 .filter(|s| *s > lo && *s < hi),
         );
         stops.sort_by(f64::total_cmp);
+        // Compare against the last retained station, including across clusters
+        // of pressure, ink and cap stops that coincide with regular samples.
+        stops.dedup_by(|s, prev| (*s - *prev).abs() < 1e-8);
+        if intervals.len() == 1 {
+            brush.segments.reserve_exact(stops.len() - 1);
+        }
         let mut a = station(lo);
         let mut previous: Option<usize> = None;
         let tip = |name: &str| match name {
@@ -323,9 +329,6 @@ pub fn prepare(id: &str, path: &BezPath, width: f64, cfg: &Attrs) -> Result<Brus
             _ => 0,
         };
         for &s in &stops[1..] {
-            if s - a.s < 1e-8 {
-                continue;
-            }
             let b = station(s);
             let r = a.left.max(a.right).max(b.left).max(b.right);
             let mut seg = Segment {
