@@ -38,6 +38,11 @@
 .lp button.lp-solo{padding:0 9px;font-size:11px;border:1px solid var(--edge);margin:0 1px 0 3px}
 .lp button.lp-solo[aria-pressed=true]{background:#654a3b;border-color:#654a3b;color:#fff}
 .lp-tool .lp-i{width:15px;height:15px}
+.lp-properties{display:flex;align-items:center;justify-content:space-between;flex:none;height:32px;padding:0 14px;border-bottom:1px solid var(--edge)}
+.lp-properties dd{font:inherit;font-variant-numeric:tabular-nums}
+.lp-properties dd.is-empty{color:var(--lp-faint)}
+@container(max-width:250px){.lp-properties{padding:0 10px}.lp-properties dt,.lp-properties dd{font-size:11px}}
+@media(max-height:380px){.lp-properties{height:24px}}
 .lp-solobar{display:flex;align-items:center;gap:6px;padding:5px 12px;background:#f3ebe3;color:#654a3b;font-size:11px;border-bottom:1px solid #e7dacd;flex:none}
 .lp-solobar .lp-i{width:13px;height:13px}
 .lp-solobar b{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}

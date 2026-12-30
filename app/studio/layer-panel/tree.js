@@ -47,6 +47,9 @@ class LayerTree{
       if(act==="find")this.toggleFind();
       if(act==="collapse"){for(const item of this.doc.stack.items.values())this.setOpen(item,false);this.render();this.scroll.scrollTop=0;}
     });
+    this.opacity=UI.el("dd.lp-opacity");
+    this.properties=UI.el("dl.lp-properties",{hidden:true,"aria-label":"所选图层属性","aria-live":"polite","aria-atomic":"true"},
+      UI.el("dt",null,"不透明度"),this.opacity);
     this.input=UI.el("input",{type:"search",placeholder:"图层名称或 ID","aria-label":"查找图层",spellcheck:false});
     this.found=UI.el("output.lpA-found");
     this.findBar=UI.el("div.lpA-find",{hidden:true},UI.icon("search"),this.input,this.found,
@@ -81,7 +84,7 @@ class LayerTree{
       if(!label)return;
       if(label.scrollWidth>label.clientWidth)label.title=label.textContent;else label.removeAttribute("title");
     });
-    host.append(this.tools.el,this.findBar,this.soloBar,scroll);
+    host.append(this.tools.el,this.properties,this.findBar,this.soloBar,scroll);
     this.bindTree(scroll,tree);
   }
   bindTree(scroll,tree){
@@ -344,6 +347,7 @@ class LayerTree{
       if(entry)entry.tabIndex=0;
     }
     this.tools.update(this.doc);
+    this.updateProperties();
     const s=this.doc.stack,sel=s.selected;
     // Darken the guide of the group that holds the selected layer.
     for(const li of this.tree.querySelectorAll(".has-guide"))li.classList.remove("has-guide");
@@ -351,6 +355,14 @@ class LayerTree{
     this.soloBar.hidden=!s.solo;
     if(s.solo)this.soloBar.replaceChildren(UI.icon("target"),UI.el("span",null,"独显"),UI.el("b",null,PanelModel.name(s.solo)),
       UI.el("button.lp-linkbtn",{type:"button",dataset:{act:"unsolo"}},"退出"));
+  }
+  updateProperties(){
+    const item=this.doc?.stack.selected;
+    this.properties.hidden=!this.doc;
+    const label=PanelModel.opacityLabel(item);
+    if(this.opacity.textContent!==label)this.opacity.textContent=label;
+    this.opacity.classList.toggle("is-empty",!item);
+    this.opacity.title=item?PanelModel.name(item)+"  "+(item.node.a.opacity??"100%"):"";
   }
   updateContext(){
     if(!this.doc||this.keep){this.context.hidden=true;return;}
@@ -385,6 +397,7 @@ class LayerTree{
   close(){
     this.setVisible(false);this.cancelInteraction();
     this.rows.clear();this.tree.replaceChildren();this.doc=null;this.thumbnails=null;
+    this.updateProperties();
   }
   refresh(edit){if(edit?.rebuild)this.render();else this.update();}
   focusedKey(){return document.activeElement?.closest?.("[data-key]")?.dataset.key}

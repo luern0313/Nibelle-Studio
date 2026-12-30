@@ -76,6 +76,15 @@ const PanelModel=(()=>{
     if(item&&!item.node.a.id)return {label:kind+"地址",value:item.address};
     return {label:kind+" ID",value:item?.node.a.id||""};
   }
+  function opacityLabel(item){
+    if(!item)return "—";
+    const value=Nibelle.opacity(item.node.a.opacity);
+    if(!Number.isFinite(value))return "—";
+    const percent=Math.round(value*10000)/100;
+    if(percent===0&&value>0)return "<0.01%";
+    if(percent===100&&value<1)return ">99.99%";
+    return percent+"%";
+  }
   function brushLabel(doc,item){
     const id=item.node.brushName;
     if(!id||item.children.length)return null;
@@ -84,5 +93,5 @@ const PanelModel=(()=>{
   function name(item){return UI.text(item.name);}
   function ancestors(item){const out=[];for(let p=item.parent;p;p=p.parent)out.unshift(p);return out;}
   function matches(item,query){return name(item).toLowerCase().includes(query.toLowerCase())||(item.node.a.id||"").toLowerCase().includes(query.toLowerCase());}
-  return {open,shaderList,shaderName,describeInstance,describe,bindings,layerBindings,isGroup,layerReference,brushLabel,name,ancestors,matches};
+  return {open,shaderList,shaderName,describeInstance,describe,bindings,layerBindings,isGroup,layerReference,opacityLabel,brushLabel,name,ancestors,matches};
 })();

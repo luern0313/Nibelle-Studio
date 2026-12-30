@@ -317,7 +317,7 @@ aside>.sideblock h3{margin-bottom:6px}
 #shaderList li:hover,#shaderList li:focus-visible{background:var(--lp-hover)}
 #shaderList li:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 #layerPanel{display:flex;flex-direction:column;min-height:0;flex:1}
-@media(max-height:460px){
+@media(max-height:492px){
   /* Let the navigator shrink before the layer list loses its last visible row. */
   #layerPanel{flex:1 0 auto}
   #layerScroll{contain:size;min-height:80px}
@@ -340,7 +340,10 @@ aside>.sideblock h3{margin-bottom:6px}
     & h3{display:none}
     & #nav{height:25cqh}
   }
-  #layerScroll{min-height:min(80px,30cqh)}
+}
+/* Keep the navigator visible when the layer tools wrap above search and solo. */
+@container sidebar (height < 288px){
+  #layerScroll{min-height:20cqh}
 }
 @media(max-width:760px){aside{max-width:min(620px,90%)}}
 @media(max-width:760px){main:has(#maskView:not([hidden]))>aside{opacity:0;pointer-events:none}}
