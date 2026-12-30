@@ -115,8 +115,8 @@ const CanvasFeedback=(()=>{
       if(marks.some((m,i)=>Math.min(m.width,m.height)<boxes[i].minSide))return null;
       for(const mark of marks){
         mark.corners=visibleCorners(mark,marks);
-        // Keep ordinary overlaps together when three corners still show the full extent.
-        if(mark.corners.length<3)return null;
+        // Split the row if any corner would cover another target.
+        if(mark.corners.length<4)return null;
         if(!numbered)continue;
         mark.badge=badgePosition(mark,marks,{w,h});
         // A lone edge-to-edge target can put its number beside the column title.
