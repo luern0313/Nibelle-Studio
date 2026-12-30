@@ -1,4 +1,4 @@
-// Nibelle Engine v0.1.0 wasm-sha256:b0ff6957ca2addd8b37e1aa40e346e57f39c9c6b937ebc60844787af88f23170
+// Nibelle Engine v0.1.1 wasm-sha256:908a5b3e4df407b707e7aca4e7b52a38bd569fbab8526d9ff289e3736ebee1a8
 function createNibelleBindings() {
 let wasm_bindgen;
 (function() {

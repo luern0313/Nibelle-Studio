@@ -3,8 +3,8 @@ name: nibelle
 description: 用 Nibelle 创作可编辑的分层矢量画稿，按文字从空白起稿、按参考图临摹，或修改已有的 .nibl 作品。适用于需要独立图层、可调画笔或 Shader 的绘画任务。
 metadata:
   author: luern0313
-  version: "0.1.0"
-  engine_version: "0.1.0"
+  version: "0.1.2"
+  engine_version: "0.1.1"
 ---
 
 # 用 Nibelle 绘画
