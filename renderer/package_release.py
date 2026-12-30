@@ -11,7 +11,7 @@ from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile, ZipInfo
 
 from build import ROOT, SKILL, native_build_id, platform_name
 from build_native import HOST, TARGETS, build_all, tool_options, verify_binary
-from release_version import print_release_info, sync_skill
+from release_version import print_release_info, release_commit, stamp_skill, sync_skill
 
 
 # Skill 目录也可能留有旧运行时或本地试稿。按文件列出，缺少任何一件都失败。
@@ -47,9 +47,7 @@ def release_path(version, out, out_dir):
     return out
 
 
-def package(out, bin_dir, version):
-    if sync_skill(check=True) != version:
-        raise ValueError("构建期间发布版本发生变化，请重新打包")
+def package(out, bin_dir, version, commit):
     out.parent.mkdir(parents=True, exist_ok=True)
     private = {s.encode("utf-8") for root in (ROOT, Path.home())
                for s in (str(root) + os.sep, root.as_posix() + "/")}
@@ -63,6 +61,8 @@ def package(out, bin_dir, version):
                 if not source.is_file() or source.resolve() != source or not source.stat().st_size:
                     raise ValueError(f"需要非空的常规文件：{source}")
                 data = source.read_bytes()
+                if name == "nibelle/SKILL.md":
+                    data = stamp_skill(data, commit)
                 if any(prefix in data for prefix in private):
                     raise ValueError(f"文件包含本地路径：{name}")
                 script = name in {"nibelle/bin/nibelle", "nibelle/scripts/fringe-drift.ps1"}
@@ -90,11 +90,12 @@ def package(out, bin_dir, version):
                 entry = (info.external_attr >> 16, sha256(archive.read(info)).hexdigest())
                 if info.create_system != 3 or entry != expected[info.filename]:
                     raise ValueError(f"ZIP 校验失败：{info.filename}")
-        if native_build_id() != build_id or sync_skill(check=True) != version:
-            raise ValueError("打包期间源码发生变化，请使用 --build 重新构建")
+        if native_build_id() != build_id or release_commit(temporary=temp.resolve()) != commit:
+            raise ValueError("打包期间源码或提交发生变化，请重新打包")
         checksum = sha256(temp.read_bytes()).hexdigest()
         temp.replace(out)
         print_release_info(version)
+        print(f"Commit: {commit}")
         print(f"{checksum}  {out}")
     finally:
         temp.unlink(missing_ok=True)
@@ -114,11 +115,14 @@ def main():
     if (args.setup or args.sdk) and not args.build:
         parser.error("--setup 和 --sdk 需要 --build")
     try:
-        version = sync_skill()
+        version = sync_skill(check=True)
         out = release_path(version, args.out, args.out_dir)
+        commit = release_commit()
         if args.build:
             build_all(args.kit, sdk=args.sdk, setup=args.setup, stage=True)
-        package(out, args.bin_dir.resolve(), version)
+            if release_commit() != commit:
+                raise ValueError("构建期间提交发生变化，请重新打包")
+        package(out, args.bin_dir.resolve(), version, commit)
     except (OSError, ValueError, BadZipFile, struct.error, subprocess.CalledProcessError) as exc:
         parser.error(str(exc))
 

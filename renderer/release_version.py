@@ -4,6 +4,7 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import re
+import subprocess
 import tomllib
 
 
@@ -27,6 +28,18 @@ def valid_version(version, source):
 def engine_version():
     manifest = tomllib.loads(MANIFEST.read_text(encoding="utf-8"))
     return valid_version(manifest["package"].get("version"), "Cargo.toml")
+
+
+def release_commit(*, temporary=None):
+    """只有发布产物需要 Git。忽略本次在仓库内写入的临时产物。"""
+    paths = ["."]
+    if temporary and temporary.is_relative_to(ROOT):
+        paths.append(":(exclude,literal)" + temporary.relative_to(ROOT).as_posix())
+    dirty = subprocess.check_output(["git", "status", "--porcelain", "--untracked-files=normal", "--", *paths],
+                                    cwd=ROOT)
+    if dirty:
+        raise ValueError("工作区有未提交的改动，无法标注发布提交。请先用 git status 检查。")
+    return subprocess.check_output(["git", "rev-parse", "--verify", "HEAD"], cwd=ROOT, text=True).strip()
 
 
 def print_release_info(version):
@@ -70,6 +83,8 @@ def skill_metadata(text):
     if not header:
         raise ValueError("SKILL.md 缺少 YAML 文件头")
     metadata = field(header[0], r"^metadata:\r?\n(?:  [^\r\n]+\r?\n)+", "SKILL.md metadata")
+    if re.search(r"^  commit:", metadata[0], re.MULTILINE):
+        raise ValueError("SKILL.md 的 commit 仅在打包时写入")
     return metadata
 
 
@@ -82,6 +97,13 @@ def sync_skill(*, check=False):
     updated = replace_value(metadata[0], r'^  engine_version: "([^"]+)"\r?$', engine, "metadata.engine_version")
     sync_file(SKILL_MD, text, text[:metadata.start()] + updated + text[metadata.end():], check)
     return version
+
+
+def stamp_skill(data, commit):
+    text = data.decode("utf-8")
+    end = skill_metadata(text).end()
+    newline = "\r\n" if text.startswith("---\r\n") else "\n"
+    return (text[:end] + f'  commit: "{commit}"' + newline + text[end:]).encode("utf-8")
 
 
 def web_engine_version():

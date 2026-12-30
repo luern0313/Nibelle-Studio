@@ -1,21 +1,27 @@
-"""Check the static Pages directory without generating or modifying it."""
+"""Verify Studio in place and optionally stage a commit-stamped Pages copy."""
+import argparse
 import json
 import re
+import shutil
+import sys
 from base64 import b64encode
 from html.parser import HTMLParser
 from pathlib import Path, PurePosixPath
+from subprocess import CalledProcessError
+from tempfile import TemporaryDirectory
 from urllib.parse import unquote, urlsplit
 
 
-ROOT = Path(__file__).resolve().parents[2]
-STUDIO = ROOT / "app/studio"
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "renderer"))
+from release_version import ROOT, STUDIO, release_commit, sync_studio
+
+COMMIT_MARKER = "<!-- studioCommit -->"
 
 
 class StudioPage(HTMLParser):
     def __init__(self):
         super().__init__()
         self.assets = set()
-        self.version = ""
         self.catalog = []
         self.element_id = None
 
@@ -39,20 +45,18 @@ class StudioPage(HTMLParser):
     def handle_data(self, data):
         if self.element_id == "exampleCatalog":
             self.catalog = json.loads(data)
-        elif self.element_id == "studioVersion":
-            self.version = data.strip()
 
 
 def verify():
-    html = (STUDIO / "index.html").read_text(encoding="utf-8")
+    version = sync_studio(check=True)
+    html = (STUDIO / "index.html").read_bytes().decode("utf-8")
+    if html.count(COMMIT_MARKER) != 1:
+        raise SystemExit(f"Expected exactly one {COMMIT_MARKER} in index.html")
     if re.search(r"__[A-Z_]+__", html):
         raise SystemExit("Unresolved placeholder in index.html")
     page = StudioPage()
     page.feed(html)
     page.close()
-    package = json.loads((ROOT / "app/package.json").read_text(encoding="utf-8"))
-    if page.version != "v" + package["version"]:
-        raise SystemExit("Studio version differs from app/package.json")
     if not page.catalog:
         raise SystemExit("Missing example catalog in index.html")
 
@@ -76,8 +80,41 @@ def verify():
     for original in (ROOT / "LICENSE", ROOT / "renderer/gpu/THIRD-PARTY.txt"):
         if (STUDIO / original.name).read_bytes() != original.read_bytes():
             raise SystemExit(f"Studio copy differs from {original.name}")
-    print(f"Verified Studio {page.version}: {len(files)} files, {len(page.catalog)} examples")
+    print(f"Verified Studio v{version}: {len(files)} files, {len(page.catalog)} examples")
+    return files, html
+
+
+def stage(out):
+    if out.resolve().is_relative_to(STUDIO.resolve()) or out.exists() or out.is_symlink():
+        raise ValueError("--out must be a new directory outside app/studio")
+    commit = release_commit()
+    files, html = verify()
+    link = (f'<dt>Commit</dt><dd><a href="https://github.com/luern0313/Nibelle-Studio/commit/{commit}" '
+            f'target="_blank" rel="noopener noreferrer"><span>{commit[:7]}<i data-icon="external"></i></span></a></dd>')
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=out.parent) as temp:
+        site = Path(temp) / "studio"
+        for name, source in files.items():
+            dest = site / name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            if name == "index.html":
+                dest.write_bytes(html.replace(COMMIT_MARKER, link).encode("utf-8"))
+            else:
+                shutil.copyfile(source, dest)
+        if release_commit(temporary=site.resolve()) != commit:
+            raise ValueError("Git commit changed while staging Studio")
+        site.rename(out)
+    print(f"Staged Studio at {commit} in {out}")
 
 
 if __name__ == "__main__":
-    verify()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out", type=Path, help="Stage a Pages release in a new directory")
+    args = parser.parse_args()
+    try:
+        if args.out is None:
+            verify()
+        else:
+            stage(args.out)
+    except (OSError, ValueError, CalledProcessError) as exc:
+        parser.error(str(exc))

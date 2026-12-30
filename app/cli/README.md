@@ -202,6 +202,8 @@ node --test app/brush-renderer.test.cjs
 
 提交前运行 `python -B renderer/release_version.py` 同步派生字段，加 `--check` 只校验。脚本给出 Skill 标签 `skill-v<版本>` 和 Release 标题 `Nibelle Skill v<版本>`，不会创建标签或上传文件。更换内置引擎后，发布哪个产品就相应更新哪个产品的版本。Studio 显示随 Web 构建保存的 Engine 版本，只有运行 `python -B renderer/build.py --web` 才会替换内置 WASM。
 
+发布时使用干净的 Git 工作区。打包脚本把当前提交的完整哈希写入 ZIP 内 `SKILL.md` 的 `metadata.commit`，Pages 在站点副本的「关于」中显示指向完整提交的短哈希。两个流程都保留源码原样。工作区有未提交的改动或发布期间切换了提交时，脚本停止发布。
+
 ### 制作五平台 Skill 包
 
 从源码制作发布包需要一台 Windows x64 构建机、Python 3.11.4 或更高版本（含 pip）、rustup 和一份从 Xcode 取得的 macOS SDK。以下命令在仓库根目录用 PowerShell 7 运行。将示例中的工具目录和 SDK 路径换成实际位置，工具目录尽量用较短的英文路径。
