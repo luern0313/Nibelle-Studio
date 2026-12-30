@@ -150,13 +150,17 @@ function createSelectionOptions($,copyLayerReference){
   return {element:$("selectOptions"),sync};
 }
 
-function createFeedbackOptions($,{copy,status,comparison}){
-  const button=$("copyFeedback");
+function createFeedbackOptions($,{copy,status,comparison,setAppend}){
+  const button=$("copyFeedback"),replace=$("feedbackReplace"),append=$("feedbackAppend");
+  replace.onclick=()=>setAppend(false);
+  append.onclick=()=>setAppend(true);
   button.onclick=()=>copy();
-  function sync(scene,region){
+  function sync(scene,regions,appending){
     const {disabled,title,option}=status();
+    replace.setAttribute("aria-pressed",String(!appending));
+    append.setAttribute("aria-pressed",String(appending));
     comparison.sync(option);
-    syncToolCopy($,button,region,disabled);
+    syncToolCopy($,button,regions,disabled);
     button.title=title;
   }
   return {element:$("feedbackOptions"),sync};
@@ -168,7 +172,7 @@ function createCanvasToolOptions($,copyLayerReference,feedback){
     feedback:createFeedbackOptions($,feedback)
   };
   let active;
-  function sync(mode,scene,region){
+  function sync(mode,scene,regions,appending){
     const next=views[mode];
     if(active!==next){
       if(active){
@@ -178,7 +182,7 @@ function createCanvasToolOptions($,copyLayerReference,feedback){
       if(next)next.element.hidden=false;
       active=next;
     }
-    active?.sync(scene,region);
+    active?.sync(scene,regions,appending);
   }
   return {get height(){return active?.element.offsetHeight??0;},sync};
 }
@@ -207,8 +211,9 @@ class CanvasTools {
     this.pinch=null;
     this.touchPair=null;
     this.pendingPick=false;
+    this.feedbackAppend=false;
     this.feedbackDrag=null;
-    this.feedbackBox=null;
+    this.feedbackSelection=null;
     this.pointer=null;
     this.hover=null;
     this.hoverFrame=0;
@@ -251,14 +256,14 @@ class CanvasTools {
 
   get selecting(){return this.mode==="select"&&!!this.tab&&this.available();}
   get dragging(){return this.pointers.size>0&&!this.pendingPick&&!this.feedbackDrag;}
-  get hasFeedback(){return !!(this.feedbackBox||this.feedbackDrag);}
-  get feedbackRegion(){
-    return this.feedbackBox&&!this.pointers.size&&this.available()?this.feedbackBox.region:null;
+  get hasFeedback(){return !!(this.feedbackSelection||this.feedbackDrag);}
+  get feedbackRegions(){
+    return this.feedbackSelection&&!this.pointers.size&&this.available()?this.feedbackSelection.regions:null;
   }
 
   open(tab){
     // GPU recovery remounts the same scene. Reload replaces it on the same tab.
-    if(this.feedbackBox?.scene!==tab?.scene)this.feedbackBox=null;
+    if(this.feedbackSelection?.scene!==tab?.scene)this.feedbackSelection=null;
     this.cancel();
     this.cancelPreparation();
     this.tab=tab;
@@ -268,12 +273,20 @@ class CanvasTools {
   }
   labelStage(){
     if(!this.tab){this.stage.removeAttribute("aria-description");return;}
-    const action=this.mode==="feedback"?"拖动框选，单击清框":this.mode==="select"?"单击选择，拖动平移":"拖动平移";
+    const feedback=this.feedbackAppend?"拖动追加框选，单击保留，Esc 清空":"拖动替换框选，单击清空";
+    const action=this.mode==="feedback"?feedback:this.mode==="select"?"单击选择，拖动平移":"拖动平移";
     this.stage.setAttribute("aria-description",action+"，滚轮缩放");
+  }
+  setFeedbackAppend(append){
+    if(this.feedbackAppend===append)return;
+    this.feedbackAppend=append;
+    this.labelStage();
+    if(this.feedbackDrag)this.cancelFeedbackDrag();
+    else this.refresh();
   }
   setMode(mode){
     if(mode===this.mode||!this.ready())return;
-    this.feedbackBox=null;
+    this.feedbackSelection=null;
     if(this.pointers.size)this.cancel();
     else this.clearHover();
     this.cancelPreparation();
@@ -290,14 +303,15 @@ class CanvasTools {
   // Only tool, document and selection changes affect controls. Camera and hover
   // updates go straight to the overlay.
   refresh(){
-    this.options.sync(this.tab&&this.ready()?this.mode:null,this.tab?.scene,this.feedbackRegion);
+    this.options.sync(this.tab&&this.ready()?this.mode:null,this.tab?.scene,this.feedbackRegions,this.feedbackAppend);
     this.render();
   }
   render(){
     const scene=this.selecting?this.tab.scene:null;
-    const region=this.feedbackDrag?.region??this.feedbackBox?.region;
-    const box=region&&this.available()?CanvasFeedback.project(this.tab.scene,this.tab.camera,region):null;
-    this.overlay.render(scene,scene?LayerStack.forScene(scene).selected:null,this.hover,this.tab?.camera,this.revision,box);
+    const regions=this.feedbackPreview();
+    const boxes=regions&&this.available()?regions.map(region=>CanvasFeedback.project(this.tab.scene,this.tab.camera,region)):null;
+    this.overlay.render(scene,scene?LayerStack.forScene(scene).selected:null,this.hover,this.tab?.camera,this.revision,
+      boxes,boxes?.length>1?this.options.height:0);
   }
   layersChanged(){
     this.revision++;
@@ -356,7 +370,7 @@ class CanvasTools {
   clearSelection(){
     if(this.mode==="feedback"){
       if(this.feedbackDrag){this.cancelFeedbackDrag();return;}
-      this.feedbackBox=null;
+      this.feedbackSelection=null;
       this.refresh();
     }else if(this.selecting){
       this.picker.forgetClick();
@@ -366,6 +380,15 @@ class CanvasTools {
   }
   cancelFeedbackDrag(){
     if(this.feedbackDrag)this.cancel();
+  }
+  feedbackPreview(){
+    const regions=this.feedbackSelection?.regions,region=this.feedbackDrag?.region;
+    if(!region)return regions;
+    if(!this.feedbackAppend||!regions)return [region];
+    // Compare the clipped 1x rectangles, independent of drag direction and zoom.
+    const {x,y,width,height}=region;
+    if(regions.some(r=>r.x===x&&r.y===y&&r.width===width&&r.height===height))return regions;
+    return [...regions,region];
   }
   isDrag(a,b){
     return Math.hypot(a[0]-b[0],a[1]-b[1])>4;
@@ -436,8 +459,13 @@ class CanvasTools {
         this.updateFeedbackDrag(this.position(event));
         const {moved,region}=this.feedbackDrag;
         // The primary touch may be holding the reference button while another finger draws.
-        if(region)this.feedbackBox={scene:this.tab.scene,region};
-        else if(!moved&&event.isPrimary&&document.elementFromPoint(event.clientX,event.clientY)===this.stage)this.feedbackBox=null;
+        if(region){
+          // The copy job can keep this snapshot while the next gesture is in progress.
+          Object.freeze(region);
+          this.feedbackSelection={scene:this.tab.scene,regions:Object.freeze(this.feedbackPreview())};
+        }else if(!this.feedbackAppend&&!moved&&event.isPrimary&&document.elementFromPoint(event.clientX,event.clientY)===this.stage){
+          this.feedbackSelection=null;
+        }
       }
       this.feedbackDrag=null;
     }

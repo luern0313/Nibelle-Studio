@@ -136,7 +136,8 @@
     rememberReference:tab=>saveWorkspace({tabs:[tabRecord(tab)]})
   });
   const toolOptions=createCanvasToolOptions($,copyLayerReference,{
-    copy:copyFeedback,status:feedbackStatus,comparison:feedbackComparison
+    copy:copyFeedback,status:feedbackStatus,comparison:feedbackComparison,
+    setAppend:append=>canvasTools.setFeedbackAppend(append)
   });
   const canvasTools=new CanvasTools(stage,$("canvasTools"),new CanvasOverlay($("selectionOverlay")),{
     options:toolOptions,
@@ -743,7 +744,9 @@
   async function comparisonPng(reference,png,signal){
     const drawing=await createImageBitmap(png);
     try{
-      return await studioSheetPng(drawing,reference,comparisonLayout(drawing.width,drawing.height),signal);
+      const layout=comparisonLayout(drawing.width,drawing.height);
+      return await studioSheetPng(layout,signal,ctx=>drawSheetRow(ctx,drawing,reference,layout),
+        "无法生成对比图，请降低导出倍率后重试。");
     }finally{drawing.close();}
   }
   function downloadPng(blob,name,k,comparison){
@@ -786,12 +789,12 @@
     return {disabled:!canCopyPng||!!clipboardJob,title,option};
   }
   function copyFeedback(){
-    const box=canvasTools.feedbackRegion;
-    if(!box)return;
+    const regions=canvasTools.feedbackRegions;
+    if(!regions)return;
     const {disabled,option}=feedbackStatus();
     if(disabled)return;
     const tab=documents.active,original=option.checked?tab.reference.image:null;
-    return copyFromWorkspace(signal=>copyPng(CanvasFeedback.png(tab,box,original,signal)),"反馈截图已复制，可连同修改要求发给 AI");
+    return copyFromWorkspace(signal=>copyPng(CanvasFeedback.png(tab,regions,original,signal)),"反馈截图已复制，可连同修改要求发给 AI");
   }
   async function copyPng(png){
     // Start the write in the click handler. Observe both failures, since a

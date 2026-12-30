@@ -128,19 +128,51 @@ const CanvasOverlay=(()=>{
       this.view=element(svg,"g");
       this.hoverLayer=element(this.view,"g");
       this.selectionLayer=element(this.view,"g");
-      // The feedback box is already projected into stage pixels.
       this.feedback=element(svg,"g",{class:"so-feedback",hidden:""});
-      element(this.feedback,"rect",{width:1,height:1,class:"so-halo"});
-      element(this.feedback,"rect",{width:1,height:1,class:"so-line"});
+      this.frames=element(this.feedback,"g");
+      this.numbers=element(this.feedback,"g");
       this.scene=null;
       this.selected=null;
       this.hover=null;
     }
-    render(scene,selected,hover,camera,revision,box){
+    drawFeedback(boxes,top){
+      const numbered=boxes.length>1;
+      const viewport=numbered?{w:this.svg.clientWidth,h:this.svg.clientHeight,top,radius:10,preview:true}:null;
+      while(this.frames.childElementCount>boxes.length)this.frames.lastChild.remove();
+      while(this.numbers.childElementCount>(numbered?boxes.length:0))this.numbers.lastChild.remove();
+      // The boxes are in CSS pixels. Scale only the outlines, keeping numbers legible.
+      boxes.forEach((box,i)=>{
+        let frame=this.frames.children[i];
+        if(!frame){
+          frame=element(this.frames,"g");
+          frame.style.setProperty("--so-blue",CanvasFeedback.color(i));
+          element(frame,"rect",{width:1,height:1,class:"so-halo"});
+          element(frame,"rect",{width:1,height:1,class:"so-line"});
+        }
+        const transform=`translate(${box.x} ${box.y}) scale(${box.width} ${box.height})`;
+        if(frame.getAttribute("transform")!==transform)frame.setAttribute("transform",transform);
+        if(!numbered)return;
+        let number=this.numbers.children[i];
+        if(!number){
+          number=element(this.numbers,"g");
+          element(number,"circle",{r:viewport.radius,fill:CanvasFeedback.color(i),stroke:"white","stroke-width":1.5});
+          element(number,"text",{y:4,"text-anchor":"middle",fill:"white"}).textContent=i+1;
+        }
+        box.badge=CanvasFeedback.badgePosition(box,boxes,viewport);
+        number.toggleAttribute("hidden",!box.badge);
+        if(!box.badge)return;
+        const position=`translate(${box.badge.x} ${box.badge.y})`;
+        if(number.getAttribute("transform")!==position)number.setAttribute("transform",position);
+      });
+    }
+    render(scene,selected,hover,camera,revision,boxes,top){
       const changed=scene!==this.scene;
-      this.svg.toggleAttribute("hidden",!scene&&!box);
-      this.feedback.toggleAttribute("hidden",!box);
-      if(box)this.feedback.setAttribute("transform",`translate(${box.x} ${box.y}) scale(${box.width} ${box.height})`);
+      this.svg.toggleAttribute("hidden",!scene&&!boxes);
+      this.feedback.toggleAttribute("hidden",!boxes);
+      if(boxes)this.drawFeedback(boxes,top);
+      else if(this.frames.childElementCount){
+        this.frames.replaceChildren();this.numbers.replaceChildren();
+      }
       if(!scene){selected=null;hover=null;}
       if(hover===selected)hover=null;
       const zoomChanged=scene&&this.zoom!==camera.zoom;

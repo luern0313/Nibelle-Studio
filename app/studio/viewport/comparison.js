@@ -186,32 +186,37 @@ function drawSheetReference(ctx,image,left,top,w,h,crop){
     crop.width*sx/scale,crop.height*sy/scale,left,top,w,h);
 }
 
-async function studioSheetPng(drawing,reference,layout,signal,annotate){
+function drawSheetRow(ctx,drawing,reference,layout){
+  const {top,left,right,font,crop,titleY=top/2,w=drawing.width,h=drawing.height}=layout;
+  ctx.fillStyle="#242824";
+  ctx.font='600 '+font+'px "Microsoft YaHei","PingFang SC",sans-serif';
+  ctx.textAlign="center";
+  function column(x,title){
+    ctx.fillText(title,x+w/2,titleY);
+    ctx.clearRect(x,top,w,h);
+  }
+  if(reference){
+    column(left,"原图");
+    drawSheetReference(ctx,reference,left,top,w,h,crop);
+  }
+  column(right,crop?"画稿":"临摹图");
+  ctx.drawImage(drawing,right,top,w,h);
+}
+
+async function studioSheetPng({width,height},signal,draw,error){
   signal.throwIfAborted();
-  const {width,height,top,left,right,font,crop,w=drawing.width,h=drawing.height}=layout;
   const canvas=createRenderCanvas(width,height);
   try{
     const ctx=canvas.getContext("2d");
     ctx.fillStyle="#fff";
     ctx.fillRect(0,0,width,height);
-    ctx.fillStyle="#242824";
-    ctx.font='600 '+font+'px "Microsoft YaHei","PingFang SC",sans-serif';
-    ctx.textAlign="center";ctx.textBaseline="middle";
+    ctx.textBaseline="middle";
     ctx.imageSmoothingQuality="high";
-    function column(x,title){
-      ctx.fillText(title,x+w/2,top/2);
-      ctx.clearRect(x,top,w,h);
-    }
-    if(reference){
-      column(left,"原图");
-      drawSheetReference(ctx,reference,left,top,w,h,crop);
-    }
-    column(right,crop?"画稿":"临摹图");
-    ctx.drawImage(drawing,right,top,w,h);
-    annotate?.(ctx);
+    await draw(ctx);
+    signal.throwIfAborted();
     const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));
     signal.throwIfAborted();
-    if(!blob)throw Error(crop?"无法生成反馈截图。":"无法生成对比图，请降低导出倍率后重试。");
+    if(!blob)throw Error(error);
     return blob;
   }finally{
     canvas.width=canvas.height=1;

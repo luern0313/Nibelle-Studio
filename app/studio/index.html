@@ -92,6 +92,10 @@
     <span id="selectionId"><span></span> <bdi></bdi></span>
   </div>
   <div id="feedbackOptions" role="group" aria-label="框选工具选项" hidden>
+    <div id="feedbackMode" role="group" aria-label="框选方式">
+      <button id="feedbackReplace" type="button" aria-pressed="true" title="重新框选，单击画布清空">替换</button>
+      <button id="feedbackAppend" type="button" aria-pressed="false" title="保留已有框，新增框独立编号">追加</button>
+    </div>
     <button id="copyFeedback" class="tool-copy" type="button" aria-label="复制反馈截图" disabled><i data-icon="copy"></i><span>复制反馈截图</span></button>
     <div id="feedbackComparisonSlot"></div>
   </div>
