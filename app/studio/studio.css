@@ -82,11 +82,27 @@ dialog{width:min(350px,90vw);border:1px solid var(--edge);border-radius:14px;pad
 #aboutDialog dt{font-size:13px;line-height:21px}
 #aboutDialog dd{font:inherit;overflow-wrap:anywhere}
 #aboutDialog a{color:var(--accent);text-decoration:none}
-#aboutDialog a span{display:inline-flex;align-items:center;vertical-align:bottom;gap:4px}
+#aboutDialog a span{white-space:nowrap}
+#aboutDialog a .glyph{display:inline-block;vertical-align:-.2em;margin-left:4px}
 #aboutDialog a .glyph,#gpuGuide .glyph{width:15px;height:15px}
 
-#aboutDialog:has(#releaseHistory:not([hidden])){width:496px}
-#releaseHistory{display:grid;grid-template-rows:auto auto minmax(0,1fr);height:min(376px,var(--available))}
+@media (prefers-reduced-motion:no-preference){
+  #aboutDialog,#aboutDialog::backdrop{
+    opacity:0;
+    transition:opacity 120ms ease-out,translate 120ms ease-out,display 120ms allow-discrete,overlay 120ms allow-discrete;
+  }
+  #aboutDialog{translate:0 4px}
+  #aboutDialog[open],#aboutDialog[open]::backdrop{opacity:1}
+  #aboutDialog[open]{translate:none}
+  #aboutDialog[open].switching{opacity:0;transition:opacity 75ms ease-in}
+  @starting-style{
+    #aboutDialog[open],#aboutDialog[open]::backdrop{opacity:0}
+    #aboutDialog[open]{translate:0 4px}
+  }
+}
+
+#aboutDialog:has(#releaseHistory:not([hidden])){width:536px}
+#releaseHistory{display:grid;grid-template-rows:auto auto minmax(0,1fr);height:min(412px,var(--available))}
 .release-heading{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:14px var(--inset) 8px}
 .release-heading h2{font-size:17px}
 #backToAbout{justify-self:start;margin-left:-4px}

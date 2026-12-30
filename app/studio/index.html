@@ -220,12 +220,12 @@
     </div>
     <div id="releaseTabs" role="tablist" aria-label="组件">
       <button role="tab" id="studioReleases" aria-controls="studioNotes">Studio</button>
-      <button role="tab" id="skillReleases" aria-controls="skillNotes">Skill</button>
       <button role="tab" id="engineReleases" aria-controls="engineNotes">Engine</button>
+      <button role="tab" id="skillReleases" aria-controls="skillNotes">Skill</button>
     </div>
     <div role="tabpanel" id="studioNotes" aria-labelledby="studioReleases"></div>
-    <div role="tabpanel" id="skillNotes" aria-labelledby="skillReleases" hidden></div>
     <div role="tabpanel" id="engineNotes" aria-labelledby="engineReleases" hidden></div>
+    <div role="tabpanel" id="skillNotes" aria-labelledby="skillReleases" hidden></div>
   </div>
 </dialog>
 <script id="releaseNotes" type="application/json">
@@ -243,6 +243,18 @@
       "逐笔回放绘制过程，可暂停、调速或开启自动运镜。"
     ]}
   ],
+  "engine": [
+    {"version":"0.1.1","date":"2026-12-30","items":[
+      "旧稿中直接挂在 SVG 根节点上的滤镜和材质不再生效。",
+      "全图调色、颗粒等效果请移到最上方的调整图层。",
+      "局部滤镜和材质仍可直接挂在形状或组上。"
+    ]},
+    {"version":"0.1.0","date":"2026-12-20","items":[
+      "Studio 和命令行共用 GPU 渲染核心与笔刷库。",
+      "用笔压和纹理表现笔触，用自定义 Shader 控制材质与光影。",
+      "画稿、着色器和图片素材可一起打包为 .nibl 文件。"
+    ]}
+  ],
   "skill": [
     {"version":"0.1.2","date":"2026-12-30","tag":"v0.1.2","items":[
       "临摹时根据画面线索修复结构错接和缺失，可指定原样保留。",
@@ -254,18 +266,6 @@
       "用文字从零起稿，按参考图临摹，或局部修改已有画稿。",
       "按原尺寸对照画稿与参考图，检查局部笔迹和颜色偏差。",
       "内置五个平台的命令行工具，无需安装 Python 或 Rust。"
-    ]}
-  ],
-  "engine": [
-    {"version":"0.1.1","date":"2026-12-30","items":[
-      "旧稿中直接挂在 SVG 根节点上的滤镜和材质不再生效。",
-      "全图调色、颗粒等效果请移到最上方的调整图层。",
-      "局部滤镜和材质仍可直接挂在形状或组上。"
-    ]},
-    {"version":"0.1.0","date":"2026-12-20","items":[
-      "Studio 和命令行共用 GPU 渲染核心与笔刷库。",
-      "用笔压和纹理表现笔触，用自定义 Shader 控制材质与光影。",
-      "画稿、着色器和图片素材可一起打包为 .nibl 文件。"
     ]}
   ]
 }

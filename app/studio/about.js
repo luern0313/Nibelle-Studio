@@ -28,7 +28,7 @@ function studioGpuKind({type, vendor, architecture, device, description = ""}) {
   return "unknown";
 }
 
-function fillReleasePanel(panel, entries, version, label) {
+function fillReleasePanel(panel, entries, version) {
   function add(parent, tag, text) {
     const element = document.createElement(tag);
     if (text) element.textContent = text;
@@ -40,7 +40,7 @@ function fillReleasePanel(panel, entries, version, label) {
     const summary = add(details, "summary");
     const name = "v" + entry.version;
     add(summary, "strong", name);
-    if (name === version) add(summary, "small", label);
+    if (name === version) add(summary, "small", "当前版本");
     add(summary, "time", entry.date).dateTime = entry.date;
     details.open = version ? name === version : entry === entries[0];
     details.ontoggle = () => {
@@ -61,9 +61,9 @@ function setupReleaseHistory($, dialog) {
   const overview = $("aboutInfo"), history = $("releaseHistory"), open = $("showReleases");
   const title = dialog.ariaLabel;
   const pages = [
-    {key:"studio", version:$("studioVersion").textContent, label:"当前版本"},
-    {key:"skill"},
-    {key:"engine", version:$("engineVersion").textContent, label:"当前"}
+    {key:"studio", version:$("studioVersion").textContent},
+    {key:"engine", version:$("engineVersion").textContent},
+    {key:"skill"}
   ].map(page => ({...page, tab:$(page.key+"Releases"), panel:$(page.key+"Notes")}));
   let notes;
   function select(index) {
@@ -72,10 +72,10 @@ function setupReleaseHistory($, dialog) {
       tab.tabIndex = i === index ? 0 : -1;
       panel.hidden = i !== index;
     });
-    const {key, tab, panel, version, label} = pages[index];
+    const {key, tab, panel, version} = pages[index];
     if (!panel.childElementCount) {
       notes ??= JSON.parse($("releaseNotes").textContent);
-      fillReleasePanel(panel, notes[key], version, label);
+      fillReleasePanel(panel, notes[key], version);
       panel.scrollTop = 0;
     }
     tab.focus({preventScroll:true});
@@ -96,25 +96,37 @@ function setupReleaseHistory($, dialog) {
     overview.hidden = visible;
     history.hidden = !visible;
   }
-  open.onclick = () => {
-    showHistory(true);
-    select(0);
-  };
-  $("backToAbout").onclick = () => {
-    showHistory(false);
-    open.focus({preventScroll:true});
-  };
+  function switchView(visible) {
+    if (dialog.classList.contains("switching")) return;
+    dialog.classList.add("switching");
+    function swap() {
+      if (!dialog.classList.contains("switching")) return;
+      dialog.classList.remove("switching");
+      if (!dialog.open) return;
+      showHistory(visible);
+      if (visible) select(0);
+      else open.focus({preventScroll:true});
+    }
+    // Closing mid-switch reverses the same CSS fade. Reduced motion skips it.
+    const fade = dialog.getAnimations().find(a => a.transitionProperty === "opacity" && !a.effect.pseudoElement);
+    if (fade) fade.onfinish = fade.oncancel = swap;
+    else swap();
+  }
+  open.onclick = () => switchView(true);
+  $("backToAbout").onclick = () => switchView(false);
   $("closeReleases").onclick = () => dialog.close();
-  dialog.addEventListener("close", () => {
+  // Keep the closing view intact until the native dialog finishes fading out.
+  return function reset() {
+    dialog.classList.remove("switching");
     showHistory(false);
     for (const {panel} of pages) panel.replaceChildren();
-  });
+  };
 }
 
 function createAboutDialog($) {
   const dialog = $("aboutDialog"), notice = $("gpuNotice"), footer = $("gpuMessage");
   const guide = $("gpuGuide"), steps = $("gpuSteps");
-  setupReleaseHistory($, dialog);
+  const resetHistory = setupReleaseHistory($, dialog);
   const windows = navigator.userAgentData?.platform === "Windows" || /Windows NT/.test(navigator.userAgent);
   if (windows) {
     const brands = navigator.userAgentData?.brands?.map(item => item.brand);
@@ -130,6 +142,7 @@ function createAboutDialog($) {
     guide.querySelector("span").textContent = open ? "收起步骤" : "切换指引";
   }
   function show(withGuide) {
+    resetHistory();
     expand(withGuide && !guide.hidden);
     dialog.showModal();
     $("aboutInfo").scrollTop = 0;
