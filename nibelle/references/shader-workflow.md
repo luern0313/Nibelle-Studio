@@ -40,6 +40,21 @@
 
 样稿中，旁路 `nib:paintLayer` 的材质时整层透明。罐壁 `wall` 的 `<nib:apply source="#behind" …/>` 读取同一父组紧邻下方的来源，按罐壁覆盖量替换，后续滤镜再处理该步输出。隐藏来源会影响取样，旁路后景调用会跳过罐壁。修订旧稿时保留这些开关语义。新稿用普通形状承载纸纹，需要独立读图时按名绑定。同一次调用中，旧 `source` 与具名绑定互斥。
 
+### 一个调整图层挂多个滤镜
+
+要让整幅画先做套印偏移，再调成暖色，可在[糖果样稿](../assets/shader-study/scene.svg)的临时副本中去掉 `bonbons` 上的 `nib:effects="#press"`，把 `defs` 里的 `press` 和 `proof` 两个栈合成下面的 `proof`。画稿末尾的调整图层 `print-tone` 已引用 `#proof`，可直接沿用。
+
+```xml
+<nib:effectStack id="proof">
+  <nib:apply id="register-use" ref="#register"/>
+  <nib:apply id="warm-use" ref="#warm"/>
+</nib:effectStack>
+```
+
+各项按书写顺序执行。在 Studio 展开「印刷校色」可单独开关每一项。用 CLI 渲染时加 `--bypass print-tone@effect:register-use`，底纸网点的彩边应消失，暖色仍保留。改用 `--hide-layer print-tone` 则同时关闭两项。
+
+调整图层的蒙版、裁切和透明度作用于整栈输出。修订旧稿时，即使两层使用相同的半透明蒙版，分两次混合也可能与合并后只混合一次的结果不同。合并前后要在同一位置复查过渡区。
+
 ### 自写函数
 
 自写 WGSL 放在草稿的 `shaders/` 目录，引用的素材随草稿保存。在 `defs` 声明 `nib:module` 的包内路径和 `nib:program` 的函数名、用途、ABI。若干实例可通过 `program="#程序"` 共享它。一份文件里可以同时放多个函数。材质与滤镜函数接收 `s:NibSurface`，返回非预乘 `vec4f`。笔纹函数返回 0～1，用来调制墨量。声明参数布局的函数再接收相应参数结构。按样例使用 `nib:layout`、`nib:param` 和实例 `nib:set`。字段支持 f32、i32、u32、bool、vec2f／vec3f／vec4f 和 color。颜色写 CSS 颜色值，在 WGSL 中为非预乘 vec4f。不同实例的数值通过 GPU 数据表传入。
