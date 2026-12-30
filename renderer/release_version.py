@@ -43,7 +43,7 @@ def release_commit(*, temporary=None):
 
 
 def print_release_info(version):
-    print(f"Git tag: skill-v{version}\nGitHub Release: Nibelle Skill v{version}")
+    print(f"Git tag: v{version}\nGitHub Release: Nibelle Skill v{version}")
 
 
 def field(text, pattern, name):
