@@ -192,9 +192,15 @@ node --test app/brush-renderer.test.cjs
 
 ### 发布版本
 
-升级时只改 [Cargo.toml](../../renderer/gpu/Cargo.toml) 中 `[package]` 下的 `version`。CLI 编译时读取该值。构建和打包脚本自动同步 `Cargo.lock` 中的当前包、`app/package.json`、`app/package-lock.json`、Studio「关于」和 `SKILL.md` 的 `metadata.version`。升级后需重新编译五个平台的 CLI。
+三套版本独立维护。发布某个组件时，只修改对应的版本来源。
 
-单独运行 `python -B renderer/release_version.py` 可同步版本并查看 Git 标签 `v<版本>` 和 Release 标题 `Nibelle v<版本>`，无需编译。加 `--check` 只检查版本是否一致。脚本不会创建标签或发布到 GitHub。
+| 组件 | 版本来源 | 使用位置 |
+| --- | --- | --- |
+| Skill | [SKILL.md](../../nibelle/SKILL.md) 的 `metadata.version` | 整个 Skill 包及 ZIP 文件名 |
+| Studio | [app/package.json](../package.json) 的 `version` | `app/package-lock.json` 和 Studio「关于」 |
+| Engine | [Cargo.toml](../../renderer/gpu/Cargo.toml) 的 `package.version` | `Cargo.lock`、CLI、Skill 的 `metadata.engine_version` 和新构建的 Web 引擎 |
+
+提交前运行 `python -B renderer/release_version.py` 同步派生字段，加 `--check` 只校验。脚本给出 Skill 标签 `skill-v<版本>` 和 Release 标题 `Nibelle Skill v<版本>`，不会创建标签或上传文件。更换内置引擎后，发布哪个产品就相应更新哪个产品的版本。Studio 显示随 Web 构建保存的 Engine 版本，只有运行 `python -B renderer/build.py --web` 才会替换内置 WASM。
 
 ### 制作五平台 Skill 包
 
@@ -212,10 +218,10 @@ if ($LASTEXITCODE -ne 0) { throw 'Skill 构建或打包失败' }
 首次加 `--setup`，脚本在工具目录内准备 Rust GNU、五个目标的标准库、Zig 0.14.1 及 [Cargo.lock](../../renderer/gpu/Cargo.lock) 锁定的依赖。它使用 PATH 中的 rustup，也可从工具目录的 `bootstrap/rustup.exe` 启动。SDK 需自行提供。可通过 `SDKROOT` 指定，或在工具目录下放置一份 `MacOSX*.sdk`。工具目录可用 `NIBELLE_KIT` 指定，默认在 `%TEMP%/nibelle-engine-dev`。
 
 - 工具和依赖已齐备时，去掉 `--setup` 即可离线构建。脚本运行 `cargo build --frozen --release`，校验五份程序，执行 Windows CLI，更新 `nibelle/` 和 `app/cli/` 中的平台程序、启动器与许可声明，再生成一个 ZIP。只需要单独核验工具链时，可用 `python -B renderer/build_native.py prepare --kit $kit --sdk $sdk` 链接五个平台的 wgpu 和 FreeType 探针。
-- 只修改 Skill 说明或示例且版本未变时，可运行 `python -B renderer/package_release.py --out-dir $dest` 复用已有的五个平台程序。默认从 `nibelle/bin/` 读取程序，`--bin-dir` 可指定其他平台目录的父目录。新增分发文件时同步更新[打包清单](../../renderer/package_release.py)。
-- 原生 CLI 的 `--version` 显示版本及源码指纹，`-V` 只显示版本。指纹覆盖原生 Rust 源码、着色器、字库、画笔定义、Cargo 清单和锁文件。混入旧程序或直接运行 Cargo 编译的无指纹程序时，打包会失败并保留已有 ZIP。
+- 只更新 Skill 的说明、示例或版本号时，可运行 `python -B renderer/package_release.py --out-dir $dest` 复用已有的五个平台程序。默认从 `nibelle/bin/` 读取程序，`--bin-dir` 可指定其他平台目录的父目录。新增分发文件时同步更新[打包清单](../../renderer/package_release.py)。
+- 原生 CLI 的 `--version` 显示 Engine 版本及源码指纹，`-V` 只显示 Engine 版本。指纹覆盖原生 Rust 源码、着色器、字库、画笔定义、Cargo 清单和锁文件。Engine 升版或这些输入变化后需重新构建五个平台。混入旧程序或直接运行 Cargo 编译的无指纹程序时，打包会失败并保留已有 ZIP。
 
-输出文件名为 `Nibelle-Skill-v<版本>.zip`，省略 `--out-dir $dest` 时写入当前目录。也可改用 `--out` 指定完整文件路径。沿用上述文件名格式时，版本号必须与当前发布版本一致。
+输出文件名为 `Nibelle-Skill-v<Skill 版本>.zip`，省略 `--out-dir $dest` 时写入当前目录。也可改用 `--out` 指定完整文件路径。沿用上述文件名格式时，版本号必须与 Skill 版本一致。
 
 ZIP 顶层只有 `nibelle/`，含 Skill、指南、素材、练习、许可声明、启动器和五个内置渲染引擎的原生程序。脚本按清单写入，复查压缩包的内容和执行权限，最后输出 SHA-256。
 

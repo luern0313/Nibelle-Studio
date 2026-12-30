@@ -18,7 +18,7 @@ import tempfile
 
 from build import APP, SKILL, native_build_id, platform_name, remapped_cargo_env, stage_native_support
 from notices import write_native
-from release_version import sync_versions
+from release_version import sync_skill
 
 
 GPU = Path(__file__).resolve().parent / "gpu"
@@ -289,7 +289,7 @@ def build_all(kit, *, sdk=None, setup=False, prepare=False, stage=False):
         raise ValueError("五平台交叉构建需要 Windows x64 构建机")
     kit = kit.resolve()
     sdk = macos_sdk(kit, sdk)
-    sync_versions()
+    sync_skill()
     work = kit / "native-release"
     work.mkdir(parents=True, exist_ok=True)
     toolchain = kit / "rustup-home/toolchains" / f"stable-{HOST}"

@@ -5,7 +5,7 @@ from pathlib import Path
 import subprocess
 
 from build import CLI_NOTICES, MANIFEST
-from release_version import sync_versions
+from release_version import sync_engine
 
 
 def collect(targets, *, cargo="cargo", env=None):
@@ -55,7 +55,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--web", action="store_true", help="仅更新 Web 渲染器的依赖声明")
     args = parser.parse_args()
-    sync_versions()
+    sync_engine()
     if args.web:
         dest = MANIFEST.with_name("THIRD-PARTY.txt")
         sections = ["Nibelle Engine – third-party notices", *collect(["wasm32-unknown-unknown"])]

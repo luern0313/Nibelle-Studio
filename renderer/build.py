@@ -10,7 +10,7 @@ import shutil
 import subprocess
 from tempfile import gettempdir, TemporaryDirectory
 
-from release_version import MANIFEST, ROOT, project_version, sync_versions
+from release_version import MANIFEST, ROOT, engine_version, sync_engine, sync_skill, sync_studio
 
 APP = ROOT / "app"
 SKILL = ROOT / "nibelle"
@@ -30,7 +30,7 @@ def native_build_id():
             data = data.replace(b"\r\n", b"\n")
         digest.update(path.relative_to(ROOT).as_posix().encode("utf-8") + b"\0")
         digest.update(hashlib.sha256(data).digest())
-    return f"{project_version()} (nibelle-source-sha256:{digest.hexdigest()})"
+    return f"{engine_version()} (nibelle-source-sha256:{digest.hexdigest()})"
 
 
 def target_directory():
@@ -109,7 +109,7 @@ def stage_native_support():
     shutil.copyfile(ROOT / "LICENSE", SKILL / "LICENSE")
 
 
-def stage_web(bindgen: Path):
+def stage_web(bindgen: Path, version):
     """Publish both WebGPU loading paths from the same wasm-bindgen output."""
     studio = APP / "studio"
     wasm = studio / "wasm"
@@ -118,6 +118,7 @@ def stage_web(bindgen: Path):
     binary = (bindgen / "nibelle_bg.wasm").read_bytes()
     # The classic wasm-bindgen output must run inside each new GPU service.
     (wasm / "nibelle.js").write_text(
+        f"// Nibelle Engine v{version} wasm-sha256:{hashlib.sha256(binary).hexdigest()}\n"
         "function createNibelleBindings() {\n" + source + "\nreturn wasm_bindgen;\n}\n",
         encoding="utf-8", newline="\n",
     )
@@ -128,6 +129,7 @@ def stage_web(bindgen: Path):
     )
     shutil.copyfile(ROOT / "LICENSE", studio / "LICENSE")
     shutil.copyfile(MANIFEST.with_name("THIRD-PARTY.txt"), studio / "THIRD-PARTY.txt")
+    sync_studio()
 
 
 def main():
@@ -139,7 +141,8 @@ def main():
     opts = parser.parse_args()
     if not (opts.web or opts.native or opts.binary):
         parser.error("请选择 --web、--native 或 --binary")
-    sync_versions()
+    if opts.native or opts.binary:
+        sync_skill()
     if opts.binary:
         stage_native(opts.binary, opts.target)
     if opts.native or opts.web:
@@ -156,6 +159,7 @@ def main():
     if opts.native or opts.binary:
         stage_native_support()
     if opts.web:
+        version = sync_engine()
         wasm_target = "wasm32-unknown-unknown"
         subprocess.run(cargo + ["--lib", "--target", wasm_target], check=True,
                        env=remapped_cargo_env(os.environ, directory, wasm_target))
@@ -163,7 +167,7 @@ def main():
             subprocess.run(["wasm-bindgen", "--target", "no-modules", "--no-typescript", "--out-name", "nibelle",
                             "--out-dir", bindgen, str(directory / wasm_target / "release/nibelle_engine.wasm")],
                            check=True)
-            stage_web(Path(bindgen))
+            stage_web(Path(bindgen), version)
 
 
 if __name__ == "__main__":

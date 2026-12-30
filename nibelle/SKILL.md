@@ -4,6 +4,7 @@ description: 用 Nibelle 创作可编辑的分层矢量画稿，按文字从空�
 metadata:
   author: luern0313
   version: "0.1.0"
+  engine_version: "0.1.0"
 ---
 
 # 用 Nibelle 绘画

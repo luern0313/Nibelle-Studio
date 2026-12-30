@@ -11,7 +11,7 @@ from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile, ZipInfo
 
 from build import ROOT, SKILL, native_build_id, platform_name
 from build_native import HOST, TARGETS, build_all, tool_options, verify_binary
-from release_version import print_release_info, project_version, sync_versions
+from release_version import print_release_info, sync_skill
 
 
 # Skill 目录也可能留有旧运行时或本地试稿。按文件列出，缺少任何一件都失败。
@@ -48,7 +48,7 @@ def release_path(version, out, out_dir):
 
 
 def package(out, bin_dir, version):
-    if sync_versions(check=True) != version:
+    if sync_skill(check=True) != version:
         raise ValueError("构建期间发布版本发生变化，请重新打包")
     out.parent.mkdir(parents=True, exist_ok=True)
     private = {s.encode("utf-8") for root in (ROOT, Path.home())
@@ -90,7 +90,7 @@ def package(out, bin_dir, version):
                 entry = (info.external_attr >> 16, sha256(archive.read(info)).hexdigest())
                 if info.create_system != 3 or entry != expected[info.filename]:
                     raise ValueError(f"ZIP 校验失败：{info.filename}")
-        if native_build_id() != build_id or sync_versions(check=True) != version:
+        if native_build_id() != build_id or sync_skill(check=True) != version:
             raise ValueError("打包期间源码发生变化，请使用 --build 重新构建")
         checksum = sha256(temp.read_bytes()).hexdigest()
         temp.replace(out)
@@ -114,12 +114,10 @@ def main():
     if (args.setup or args.sdk) and not args.build:
         parser.error("--setup 和 --sdk 需要 --build")
     try:
-        version = project_version()
+        version = sync_skill()
         out = release_path(version, args.out, args.out_dir)
         if args.build:
             build_all(args.kit, sdk=args.sdk, setup=args.setup, stage=True)
-        else:
-            sync_versions()
         package(out, args.bin_dir.resolve(), version)
     except (OSError, ValueError, BadZipFile, struct.error, subprocess.CalledProcessError) as exc:
         parser.error(str(exc))
