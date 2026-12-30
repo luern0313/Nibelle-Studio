@@ -9,6 +9,7 @@ Nibelle 是为 AI 设计的矢量绘画引擎。开放中心线和笔刷描述�
 - `nibelle/` 存放通用绘画 Skill、原生 CLI 启动器和平台程序。用 Nibelle 创作、临摹或改稿前先读 [SKILL.md](nibelle/SKILL.md)。修改这套说明时先读[绘画技能维护](#绘画技能维护)。
 - [Pages 工作流](.github/workflows/pages.yml) 校验 `app/studio/`，在发布副本的「关于」中加入提交链接。目录内只放可公开的运行文件。示例名称、顺序和署名在入口的 `exampleCatalog` 中维护，资源放在 `app/studio/examples/`。
 - [发布版本](app/cli/README.md#发布版本) 分开维护。Skill 改 [SKILL.md](nibelle/SKILL.md) 的 `metadata.version`，Studio 改 [package.json](app/package.json) 的 `version`，Engine 改 [Cargo.toml](renderer/gpu/Cargo.toml) 的 `package.version`。提交前用 `python -B renderer/release_version.py` 同步，`--check` 只校验。更新 Studio 内置引擎时运行 `python -B renderer/build.py --web`。
+- 在 [app/studio/index.html](app/studio/index.html) 的 `releaseNotes` 中分组件维护更新日志，各组按发布日期倒序排列。每版优先写 2 至 4 条用户可感知的变化，每条一句话。Studio 和 Engine 分别覆盖当前工作台和实际内置的 WASM 版本。Skill 只收录 GitHub 已公开的版本，用对应的 `tag` 提供下载入口。运行 `python -B .github/scripts/verify_studio.py` 校验。
 - [五平台原生构建](app/cli/README.md#五平台原生构建) 记录 CLI 的交叉构建、分发和验收范围。在干净工作区运行 `python -B renderer/package_release.py --build` 编译并校验五个平台的 CLI，再打包 Skill。仅升 Skill 版本且程序的源码指纹匹配时，可省略 `--build`。提交号只写入 ZIP 和 Pages 副本。
 
 ## 文档维护

@@ -28,9 +28,93 @@ function studioGpuKind({type, vendor, architecture, device, description = ""}) {
   return "unknown";
 }
 
+function fillReleasePanel(panel, entries, version, label) {
+  function add(parent, tag, text) {
+    const element = document.createElement(tag);
+    if (text) element.textContent = text;
+    parent.append(element);
+    return element;
+  }
+  for (const entry of entries) {
+    const details = add(panel, "details");
+    const summary = add(details, "summary");
+    const name = "v" + entry.version;
+    add(summary, "strong", name);
+    if (name === version) add(summary, "small", label);
+    add(summary, "time", entry.date).dateTime = entry.date;
+    details.open = version ? name === version : entry === entries[0];
+    details.ontoggle = () => {
+      if (details.open) details.scrollIntoView({block:"nearest"});
+    };
+    const list = add(details, "ul");
+    for (const item of entry.items) add(list, "li", item);
+    if (entry.tag) {
+      const link = add(details, "a", "下载 Skill");
+      link.href = "https://github.com/luern0313/Nibelle-Studio/releases/tag/" + entry.tag;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+    }
+  }
+}
+
+function setupReleaseHistory($, dialog) {
+  const overview = $("aboutInfo"), history = $("releaseHistory"), open = $("showReleases");
+  const title = dialog.ariaLabel;
+  const pages = [
+    {key:"studio", version:$("studioVersion").textContent, label:"当前版本"},
+    {key:"skill"},
+    {key:"engine", version:$("engineVersion").textContent, label:"当前"}
+  ].map(page => ({...page, tab:$(page.key+"Releases"), panel:$(page.key+"Notes")}));
+  let notes;
+  function select(index) {
+    pages.forEach(({tab, panel}, i) => {
+      tab.setAttribute("aria-selected", String(i === index));
+      tab.tabIndex = i === index ? 0 : -1;
+      panel.hidden = i !== index;
+    });
+    const {key, tab, panel, version, label} = pages[index];
+    if (!panel.childElementCount) {
+      notes ??= JSON.parse($("releaseNotes").textContent);
+      fillReleasePanel(panel, notes[key], version, label);
+      panel.scrollTop = 0;
+    }
+    tab.focus({preventScroll:true});
+  }
+  pages.forEach(({tab}, index) => {
+    tab.onclick = () => select(index);
+    tab.onkeydown = event => {
+      const count = pages.length;
+      const target = {ArrowLeft:(index + count - 1) % count, ArrowRight:(index + 1) % count,
+        Home:0, End:count - 1}[event.key];
+      if (target === undefined) return;
+      event.preventDefault();
+      select(target);
+    };
+  });
+  function showHistory(visible) {
+    dialog.ariaLabel = visible ? "更新日志" : title;
+    overview.hidden = visible;
+    history.hidden = !visible;
+  }
+  open.onclick = () => {
+    showHistory(true);
+    select(0);
+  };
+  $("backToAbout").onclick = () => {
+    showHistory(false);
+    open.focus({preventScroll:true});
+  };
+  $("closeReleases").onclick = () => dialog.close();
+  dialog.addEventListener("close", () => {
+    showHistory(false);
+    for (const {panel} of pages) panel.replaceChildren();
+  });
+}
+
 function createAboutDialog($) {
   const dialog = $("aboutDialog"), notice = $("gpuNotice"), footer = $("gpuMessage");
   const guide = $("gpuGuide"), steps = $("gpuSteps");
+  setupReleaseHistory($, dialog);
   const windows = navigator.userAgentData?.platform === "Windows" || /Windows NT/.test(navigator.userAgent);
   if (windows) {
     const brands = navigator.userAgentData?.brands?.map(item => item.brand);
@@ -48,7 +132,7 @@ function createAboutDialog($) {
   function show(withGuide) {
     expand(withGuide && !guide.hidden);
     dialog.showModal();
-    dialog.scrollTop = 0;
+    $("aboutInfo").scrollTop = 0;
   }
   $("about").onclick = () => show(false);
   notice.onclick = () => show(true);

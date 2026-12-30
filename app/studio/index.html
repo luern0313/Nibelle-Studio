@@ -176,35 +176,94 @@
   <button type="button" role="menuitem" aria-describedby="layerMenuId"><i data-icon="copy"></i><span>复制图层 ID</span></button>
 </div>
 <dialog id="aboutDialog" aria-label="关于 Nibelle Studio">
-  <div class="about-body">
-    <div class="about-brand">
-      <svg width="50" height="50" viewBox="0 0 36 36" aria-hidden="true"><use href="#studioMark"/></svg>
-      <div><h2>Nibelle <span>Studio</span></h2><p id="studioVersion">v0.2.0</p></div>
-      <button id="closeAbout" class="icon" aria-label="关闭关于浮窗" autofocus><i data-icon="close"></i></button>
+  <div id="aboutInfo">
+    <div class="about-body">
+      <div class="about-brand">
+        <svg width="50" height="50" viewBox="0 0 36 36" aria-hidden="true"><use href="#studioMark"/></svg>
+        <div class="about-heading">
+          <h2>Nibelle <span>Studio</span></h2>
+          <button id="showReleases">更新日志<i data-icon="chevron"></i></button>
+        </div>
+        <button id="closeAbout" class="icon" aria-label="关闭关于浮窗" autofocus><i data-icon="close"></i></button>
+        <div class="about-versions">
+          <span id="studioVersion">v0.2.0</span>
+          <span>Engine <span id="engineVersion">v0.1.1</span></span>
+          <!-- studioCommit -->
+        </div>
+      </div>
+      <dl>
+        <dt>作者</dt><dd>luern0313</dd>
+        <dt>GitHub</dt><dd><a href="https://github.com/luern0313/Nibelle-Studio" target="_blank" rel="noopener noreferrer">luern0313/<wbr><span>Nibelle-Studio<i data-icon="external"></i></span></a></dd>
+        <dt>当前 GPU</dt><dd id="gpuName" aria-live="polite">初始化中…</dd>
+        <dt>许可</dt><dd><a href="LICENSE" target="_blank" rel="noopener">MIT</a>　<a href="THIRD-PARTY.txt" target="_blank" rel="noopener">第三方声明</a></dd>
+      </dl>
     </div>
-    <dl>
-      <dt>Engine</dt><dd id="engineVersion">v0.1.1</dd>
-      <!-- studioCommit -->
-      <dt>作者</dt><dd>luern0313</dd>
-      <dt>GitHub</dt><dd><a href="https://github.com/luern0313/Nibelle-Studio" target="_blank" rel="noopener noreferrer">luern0313/<wbr><span>Nibelle-Studio<i data-icon="external"></i></span></a></dd>
-      <dt>当前 GPU</dt><dd id="gpuName" aria-live="polite">初始化中…</dd>
-      <dt>许可</dt><dd><a href="LICENSE" target="_blank" rel="noopener">MIT</a>　<a href="THIRD-PARTY.txt" target="_blank" rel="noopener">第三方声明</a></dd>
-    </dl>
+    <footer id="gpuMessage" hidden>
+      <div class="gpu-heading">
+        <strong><i data-icon="warning"></i><span id="gpuTitle"></span></strong>
+        <button id="gpuGuide" aria-expanded="false" aria-controls="gpuSteps"><span>切换指引</span><i data-icon="chevron"></i></button>
+      </div>
+      <p id="gpuDetail"></p>
+      <ol id="gpuSteps" hidden>
+        <li>打开 Windows <b>设置 → 系统 → 显示 → 图形</b>。</li>
+        <li>找到或添加<b id="gpuBrowser">当前浏览器</b>。</li>
+        <li>在图形首选项中选择<b>高性能</b>，核对独显名称后保存。</li>
+        <li>完全退出并重开浏览器，在 Studio「关于」中核对当前 GPU。</li>
+      </ol>
+    </footer>
   </div>
-  <footer id="gpuMessage" hidden>
-    <div class="gpu-heading">
-      <strong><i data-icon="warning"></i><span id="gpuTitle"></span></strong>
-      <button id="gpuGuide" aria-expanded="false" aria-controls="gpuSteps"><span>切换指引</span><i data-icon="chevron"></i></button>
+  <div id="releaseHistory" hidden>
+    <div class="release-heading">
+      <button id="backToAbout"><i data-icon="chevron"></i>关于</button>
+      <h2>更新日志</h2>
+      <button id="closeReleases" class="icon" aria-label="关闭更新日志"><i data-icon="close"></i></button>
     </div>
-    <p id="gpuDetail"></p>
-    <ol id="gpuSteps" hidden>
-      <li>打开 Windows <b>设置 → 系统 → 显示 → 图形</b>。</li>
-      <li>找到或添加<b id="gpuBrowser">当前浏览器</b>。</li>
-      <li>在图形首选项中选择<b>高性能</b>，核对独显名称后保存。</li>
-      <li>完全退出并重开浏览器，在 Studio「关于」中核对当前 GPU。</li>
-    </ol>
-  </footer>
+    <div id="releaseTabs" role="tablist" aria-label="组件">
+      <button role="tab" id="studioReleases" aria-controls="studioNotes">Studio</button>
+      <button role="tab" id="skillReleases" aria-controls="skillNotes">Skill</button>
+      <button role="tab" id="engineReleases" aria-controls="engineNotes">Engine</button>
+    </div>
+    <div role="tabpanel" id="studioNotes" aria-labelledby="studioReleases"></div>
+    <div role="tabpanel" id="skillNotes" aria-labelledby="skillReleases" hidden></div>
+    <div role="tabpanel" id="engineNotes" aria-labelledby="engineReleases" hidden></div>
+  </div>
 </dialog>
+<script id="releaseNotes" type="application/json">
+{
+  "studio": [
+    {"version":"0.2.0","date":"2026-12-30","items":[
+      "框选后可复制带坐标的反馈截图，方便 AI 定位修改区域。",
+      "右键图层可复制 ID，未命名的图层也能复制源稿地址。",
+      "可直接复制 PNG 到剪贴板，也可导出半尺寸图或原图对比图。",
+      "拖动导航器快速定位画面，触屏双指缩放更平稳。"
+    ]},
+    {"version":"0.1.0","date":"2026-12-20","items":[
+      "支持在线和离线打开 .nibl 画稿，内置三幅分层示例。",
+      "点选画布上的笔迹即可定位图层，在侧栏查看笔刷参数。",
+      "逐笔回放绘制过程，可暂停、调速或开启自动运镜。"
+    ]}
+  ],
+  "skill": [
+    {"version":"0.1.0","date":"2026-12-21","tag":"v0.1.0","items":[
+      "用文字从零起稿，按参考图临摹，或局部修改已有画稿。",
+      "按原尺寸对照画稿与参考图，检查局部笔迹和颜色偏差。",
+      "内置五个平台的命令行工具，无需安装 Python 或 Rust。"
+    ]}
+  ],
+  "engine": [
+    {"version":"0.1.1","date":"2026-12-30","items":[
+      "旧稿中直接挂在 SVG 根节点上的滤镜和材质不再生效。",
+      "全图调色、颗粒等效果请移到最上方的调整图层。",
+      "局部滤镜和材质仍可直接挂在形状或组上。"
+    ]},
+    {"version":"0.1.0","date":"2026-12-20","items":[
+      "Studio 和命令行共用 GPU 渲染核心与笔刷库。",
+      "用笔压和纹理表现笔触，用自定义 Shader 控制材质与光影。",
+      "画稿、着色器和图片素材可一起打包为 .nibl 文件。"
+    ]}
+  ]
+}
+</script>
 <dialog id="exportDialog" aria-labelledby="exportTitle"><form method="dialog"><div class="dialoghead"><h2 id="exportTitle">导出 PNG</h2><button class="icon" value="cancel" aria-label="关闭导出"><i data-icon="close"></i></button></div>
 <p id="ratioLabel">导出倍率</p><select id="ratio" aria-labelledby="ratioLabel"><option value="0.5">0.5×</option><option value="1" selected>1×（原尺寸）</option><option value="2">2×</option><option value="4">4×</option></select><p id="outputDims" aria-live="polite"></p>
 <div id="exportComparisonSlot"></div>

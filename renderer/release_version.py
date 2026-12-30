@@ -119,10 +119,11 @@ def web_engine_version():
 def sync_studio(*, check=False):
     package = json.loads((ROOT / "app/package.json").read_bytes())
     version = valid_version(package.get("version"), "app/package.json")
+    engine = web_engine_version()
     path = STUDIO / "index.html"
     html = path.read_bytes().decode("utf-8")
-    updated = replace_value(html, r'<p id="studioVersion">v([^<]+)</p>', version, "studioVersion")
-    updated = replace_value(updated, r'<dd id="engineVersion">v([^<]+)</dd>', web_engine_version(), "engineVersion")
+    updated = replace_value(html, r'<span id="studioVersion">v([^<]+)</span>', version, "studioVersion")
+    updated = replace_value(updated, r'<span id="engineVersion">v([^<]+)</span>', engine, "engineVersion")
     sync_file(path, html, updated, check)
 
     path = ROOT / "app/package-lock.json"
@@ -135,7 +136,7 @@ def sync_studio(*, check=False):
         newline = "\r\n" if "\r\n" in raw else "\n"
         updated = (json.dumps(lock, ensure_ascii=False, indent=2) + "\n").replace("\n", newline)
         sync_file(path, raw, updated, check)
-    return version
+    return version, engine
 
 
 def main():
@@ -144,7 +145,7 @@ def main():
     args = parser.parse_args()
     try:
         skill = sync_skill(check=args.check)
-        studio = sync_studio(check=args.check)
+        studio, _ = sync_studio(check=args.check)
         print(f"Skill v{skill} / Studio v{studio} / Engine v{engine_version()}")
         print_release_info(skill)
     except (OSError, ValueError) as exc:
