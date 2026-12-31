@@ -13,11 +13,17 @@ const CameraPreview=(()=>{
     return {x,y,w:scale*surface.w,h:scale*surface.h};
   }
   function showLayers(container,base,detail,v,kx,ky){
-    // Keep all transforms and clips on one physical pixel grid. Only the parent maps to CSS pixels.
     const {w,h,offsetX=0,offsetY=0}=v;
     const style=container.style;
     style.width=w+"px";style.height=h+"px";
-    style.transform="matrix("+[kx,0,0,ky,offsetX,offsetY].join(",")+")";
+    if(v.deviceLayout){
+      // Lay out clips at device resolution and keep their common origin on one compositing layer.
+      style.zoom=kx;style.left=offsetX/kx+"px";style.top=offsetY/ky+"px";
+      style.transform="";style.willChange="transform";
+    }else{
+      style.zoom=style.left=style.top=style.willChange="";
+      style.transform="matrix("+[kx,0,0,ky,offsetX,offsetY].join(",")+")";
+    }
     showLayer(container.firstElementChild,base,v);
     const box=showLayer(container.lastElementChild,detail,v);
     if(!box)return null;

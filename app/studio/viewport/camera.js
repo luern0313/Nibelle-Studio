@@ -59,11 +59,15 @@ class StudioCamera {
     const pixelX=Math.round(left*k),pixelY=Math.round(top*k);
     return {left:pixelX/k,top:pixelY/k,pixelX,pixelY,k};
   }
-  physical(rect,k){
-    // Snap both stage edges separately. The display offset must not change the drawing's sampling phase.
+  physical(rect,k,pixels){
     const origin=StudioCamera.stageOrigin(rect,k);
+    const w=Math.round(rect.right*k)-origin.pixelX,h=Math.round(rect.bottom*k)-origin.pixelY;
+    // Trust the measured box for rounding differences, but not a stale size or a different pixel grid.
+    const deviceLayout=!!pixels&&Math.abs(pixels.inlineSize-w)<=1&&Math.abs(pixels.blockSize-h)<=1;
     return {
-      w:Math.max(1,Math.round(rect.right*k)-origin.pixelX),h:Math.max(1,Math.round(rect.bottom*k)-origin.pixelY),
+      w:Math.max(1,deviceLayout?pixels.inlineSize:w),
+      h:Math.max(1,deviceLayout?pixels.blockSize:h),
+      deviceLayout,
       offsetX:origin.left-rect.left,offsetY:origin.top-rect.top,
       s:this.zoom*k,x:this.panX*k,y:this.panY*k
     };

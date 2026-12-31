@@ -168,6 +168,7 @@
     queue();
   }
   const dpr=()=>window.devicePixelRatio||1;
+  let stagePixels;
   const playback=new PlaybackView($("playback"),()=>{
     preview?.setCovered(document.hidden);
     canvasTools.prepareDashes();
@@ -342,7 +343,7 @@
     }).catch(error=>{if(tab===documents.active)renderError(error);});
   }
   function physicalCamera(k=dpr()){
-    return documents.active.camera.physical(stage.getBoundingClientRect(),k);
+    return documents.active.camera.physical(stage.getBoundingClientRect(),k,stagePixels);
   }
   function rendererReady(){return StudioGpu.enabled&&!StudioGpu.lost&&!recovering;}
   // Opening files during startup is safe: openQueue waits for workspace restoration.
@@ -855,6 +856,13 @@
     syncViewport();
   }
   new ResizeObserver(resize).observe(stage);
+  // The physical grid can change without a CSS resize when moving between screens.
+  if("devicePixelContentBoxSize" in ResizeObserverEntry.prototype&&CSS.supports("zoom","1")){
+    new ResizeObserver(([entry])=>{
+      stagePixels=entry.devicePixelContentBoxSize[0];
+      queue();
+    }).observe(stage,{box:"device-pixel-content-box"});
+  }
   window.addEventListener("resize",resize);
   function syncRendererControls(reason=""){
     welcomeError.textContent=reason?"GPU 不可用，"+reason:"";
